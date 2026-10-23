@@ -12,3 +12,27 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Trellis-generated scaffolds for AI tools not used in this repo.
+# Regenerate with `trellis init` if needed.
+/.agent/
+/.agents/
+/.codebuddy/
+/.codex/
+/.cursor/
+/.devin/
+/.dsh/
+/.factory/
+/.gemini/
+/.grok/
+/.kilocode/
+/.kimi-code/
+/.kiro/
+/.omp/
+/.opencode/
+/.pi/
+/.qoder/
+/.reasonix/
+/.snow/
+/.trae/
+/.zcode/
