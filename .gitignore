@@ -1,0 +1,10 @@
+/target
+/touchbind/
+/TouchBind-TV.ps1
+/TouchTV-Binding.json
+**/*.rs.bk
+*.bak
+*.log
+.DS_Store
+.idea/
+.vscode/

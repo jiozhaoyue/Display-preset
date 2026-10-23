@@ -1,0 +1,299 @@
+# 执行计划
+
+> 规则：每完成一项就勾选；不要任务结束后批量补勾。每个里程碑一个独立 commit，出问题可单独回滚。
+
+## M0 工程骨架与基线导入
+
+- [x] 确认仓库状态：本仓当前无 `.git`；执行 `git init`（需用户确认），建立 `main` 分支与 `.gitignore`
+- [x] 新建 Cargo 工程（单 crate，edition 2021，MIT）
+- [x] 引入依赖：`slint`、`serde`、`serde_json`、`directories`、`log`、`env_logger`、`thiserror`、`crossbeam-channel`
+- [x] Windows 条件依赖：`windows`、`winresource`；Linux 条件依赖：`zbus`
+- [x] 移除 `eframe` / `egui`（从 touchbind 基线导入时不要带进来）
+- [x] 建立模块骨架：`core/`、`platform/`、`ui/`、`cli.rs`、`app.rs`、`store.rs`、`watcher.rs`、`autostart.rs`、`hotkeys.rs`
+- [x] 建立 `ui/main.slint` 最小窗口，`cargo run` 可启动
+- [x] 建立 `tests/` 与 `platform/mock.rs` 骨架
+- [x] 导入 touchbind 的 `LICENSE` 与来源说明（MIT，保留原作者归属）
+
+**验证**
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all
+cargo run -- --version
+```
+
+**回滚点**：commit `m0-skeleton`；如失败，删除本仓新建文件，touchbind 不受影响。
+
+## M1 核心领域模型与能力矩阵
+
+- [x] `core/model.rs`：DisplayId / Display / Mode / Layout / TouchDevice / TouchBinding
+- [x] `core/identity.rs`：EDID 三元组、接口路径、connector 匹配顺序
+- [x] `core/capability.rs`：Access 枚举与 `Capabilities`
+- [x] `core/plan.rs`：Snapshot → Apply → Verify → Rollback 状态机
+- [x] `core/preset.rs`：schema v1、序列化/反序列化、未知字段保留
+- [x] `core/error.rs`：结构化错误 → 退出码映射
+- [x] `platform/mod.rs`：`Platform` trait、`PlatformEvent`、命令执行器（超时 + `LC_ALL=C`）
+- [x] `platform/mock.rs`：可配置的成功/失败/部分成功/权限拒绝场景
+- [x] 单测：身份匹配、预设往返、回滚、能力矩阵、错误码
+- [x] `--capabilities --json` 输出 mock 能力矩阵
+
+**验证**
+
+```bash
+cargo test core:: -- --nocapture
+cargo test platform::mock -- --nocapture
+cargo run -- --capabilities --json | python -m json.tool
+```
+
+**评审门**：模型字段是否足够表达 Windows/CCD 与 Mutter 的差异；是否有多余抽象。
+
+**回滚点**：commit `m1-core`。
+
+## M2a Windows 显示核心
+
+- [x] `src/platform/common.rs`：路径规范化、Digimon 命名、EDID 提取、`effective_landscape` + 单测
+- [x] `src/platform/windows.rs`：CCD 枚举、`current_devmode`、`ccd_source_gdi`、`ccd_target_info`、`primary_gdi`
+- [x] `list_displays` 映射到 `Display` / `DisplayId`（GDI → connector，interface_path 作为稳定匹配，EDID 字段尽力）
+- [x] `list_modes` / `set_mode`（刷新率 `f32` ↔ 旧 `u32`）
+- [x] `set_rotation`（DEVMODE 主路径 + CCD 回退）
+- [x] `list_scale_options` / `set_scale`（百分比 ↔ 倍率）
+- [x] `set_primary` / `apply_layout`（GDI 批量 + CCD 回退）
+- [x] `capabilities`：Windows 显示能力 ReadWrite；触控暂 Unsupported
+- [x] 解析器/FFI 封装单测（不依赖真实硬件）
+- [x] Windows 真机冒烟：枚举（`--list` 已读取真实显示器：3840x2160@100Hz、scale 1.75）
+- [ ] Windows 写操作冒烟：模式/旋转/主屏/排列（会改动当前显示配置，需用户确认后执行）
+
+**验证**
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all
+```
+
+**评审门**：所有写操作是否走 `ApplyPlan`；错误是否结构化；是否有阻塞 UI 的调用。
+
+**回滚点**：commit `m2a-windows-display`。
+
+## M2b Windows 触控核心
+
+- [x] Raw Input 触控枚举 + Pointer 设备映射
+- [x] Digimon 读写、`pnputil /restart-device`、绑定后验证
+- [x] `bind_touch` / `unbind_touch` 映射到 `TouchDeviceId` / `DisplayId`
+- [x] `is_elevated` + `bind/unbind` 权限检查
+- [ ] 真机绑定/解绑冒烟（需管理员并会重启 HID 设备，待用户确认）
+
+**回滚点**：commit `m2b-windows-touch`。
+
+## M2c Windows 运行时集成
+
+- [x] 轮询式 watcher：比较显示器/触控签名，变化时发 `PlatformEvent`
+- [x] 单实例 + 唤起已有窗口（真机：第二实例退出、仅 1 进程）
+- [x] `relaunch_elevated` 机制实现（UI 按需提权流程在 M8 接线）
+- [x] 自启：计划任务或注册表（机制实现；未真机执行 `schtasks`，避免改系统）
+- [x] Windows 真机冒烟：单实例通过；触控写操作/自启/提权待用户确认后执行
+
+**回滚点**：commit `m2c-windows-runtime`。
+
+## M3 Linux X11
+
+- [ ] 会话探测：X11 / Wayland、桌面识别
+- [ ] `platform/linux/x11.rs`：`xrandr` 枚举与写入
+- [ ] 触控：`xinput map-to-output` / 解绑
+- [ ] 解析器 fixture：真实 `xrandr --query`、`xinput list` 输出
+- [ ] 命令缺失/权限不足/超时的降级路径
+- [ ] X11 真机冒烟
+
+**验证**
+
+```bash
+cargo test platform::linux::x11 -- --nocapture
+cargo run -- --list
+cargo run -- --touch-list
+```
+
+**回滚点**：commit `m3-x11`。
+
+## M4 KDE Wayland
+
+- [ ] `platform/linux/kde.rs`：`kscreen-doctor` 枚举与写入（优先 JSON，回退文本）
+- [ ] KWin D-Bus：枚举 `InputDevice`、读写 `outputName`
+- [ ] 登录/热插拔后自动重放触控映射
+- [ ] 解析器 fixture：`kscreen-doctor -o`、`-j` 输出
+- [ ] KDE Wayland 真机冒烟（含注销重登）
+
+**验证**
+
+```bash
+cargo test platform::linux::kde -- --nocapture
+cargo run -- --capabilities --json
+```
+
+**回滚点**：commit `m4-kde`。
+
+## M5 GNOME Wayland
+
+- [ ] `platform/linux/gnome.rs`：Mutter `DisplayConfig.GetCurrentState` / `ApplyMonitorsConfig`
+- [ ] serial 过期重读并重试一次
+- [ ] GSettings 触控映射（可重定位 schema）
+- [ ] 从 `/proc/bus/input/devices` / udev 读取 vendor/product
+- [ ] D-Bus 调用封装与超时
+- [ ] GNOME Wayland 真机冒烟
+
+**验证**
+
+```bash
+cargo test platform::linux::gnome -- --nocapture
+cargo run -- --list
+cargo run -- --touch-list
+```
+
+**回滚点**：commit `m5-gnome`。
+
+## M6 Sway / Hyprland
+
+- [ ] `platform/linux/wlroots.rs`：Sway 与 Hyprland 后端
+- [ ] Sway：`swaymsg` 输出/输入读写；`map_to_output`
+- [ ] Hyprland：`hyprctl` 输出/设备读写；触控 `output` 关键字版本探测
+- [ ] `wlr-randr` 后备
+- [ ] 不支持项（如 primary）标记只读
+- [ ] Sway 与 Hyprland 真机冒烟
+
+**验证**
+
+```bash
+cargo test platform::linux::wlroots -- --nocapture
+cargo run -- --capabilities --json
+```
+
+**回滚点**：commit `m6-wlroots`。
+
+## M7 触控绑定与自动修复（跨平台收口）
+
+- [ ] 统一 `TouchBinding` 模型与状态机：已绑定 / 待生效 / 不一致 / 未绑定 / 不支持
+- [ ] 触控状态校验（BoundOk / PendingVerify / Mismatch / Unbound）
+- [ ] 过滤 VHF 虚拟触控设备（空 VID/PID）
+- [ ] 自动修复策略：拓扑变化触发校验，仅在必要时重放
+- [ ] 避免周期性断连：绑定正确时绝不重启设备
+- [ ] 配置持久化：设备 → 显示器映射按稳定标识保存
+- [ ] 平台能力差异在 UI/CLI 中如实呈现
+- [ ] 自动化测试：MockPlatform 覆盖修复/不修复分支
+
+**验证**
+
+```bash
+cargo test touch -- --nocapture
+```
+
+**回滚点**：commit `m7-touch`。
+
+## M8 Slint UI
+
+- [ ] `ui/main.slint`：页签、状态栏、能力摘要
+- [ ] `display_card.slint`：模式/刷新率/缩放/旋转/主屏
+- [ ] `layout_canvas.slint`：拖拽排列，发出布局变更
+- [ ] `touch_panel.slint`：设备列表、状态徽标、绑定/解绑
+- [ ] `preset_panel.slint`：应用/保存/导入/导出
+- [ ] `settings_panel.slint`：自启、热键、日志级别、自动修复
+- [ ] `log_panel.slint`：环形日志
+- [ ] `confirm_dialog.slint`：15 秒确认与还原
+- [ ] 托盘：优先 Slint `SystemTrayIcon`；必要时 `tray-icon` 回退
+- [ ] 全局热键：Windows `RegisterHotKey` / X11 `XGrabKey` / Wayland portal 尽力
+- [ ] 线程桥：`Command` / `Event` 通道，`invoke_from_event_loop` 回投
+- [ ] 单实例：第二次启动唤起已有窗口
+- [ ] UI 冒烟：启动、页签、只读徽标、确认对话框、托盘菜单
+
+**验证**
+
+```bash
+cargo run
+# 手工：托盘、页签、只读项、15 秒回滚
+```
+
+**评审门**：是否存在阻塞 UI 线程的调用；是否有自绘通用控件；中文 IME 是否正常。
+
+**回滚点**：commit `m8-ui`。
+
+## M9 CLI 与预设
+
+- [ ] `cli.rs`：全部写操作参数
+- [ ] `--json` 机器可读输出
+- [ ] 退出码 0/2/3/4/5/6/7
+- [ ] `--preset apply|save`
+- [ ] `--export` / `--import`，schema 版本检查
+- [ ] CLI 集成测试（`assert_cmd` + mock）
+- [ ] CLI 文档（README 或 `docs/cli.md`）
+
+**验证**
+
+```bash
+cargo test cli -- --nocapture
+cargo run -- --capabilities --json
+cargo run -- --preset save smoke
+cargo run -- --export /tmp/preset.json
+```
+
+**回滚点**：commit `m9-cli`。
+
+## M10 打包与 CI
+
+- [ ] Windows：release 构建、Inno Setup、便携 zip、图标/清单
+- [ ] Linux：AppImage、tar.gz、`.desktop`、图标
+- [ ] GitHub Actions：Windows + Ubuntu 矩阵；fmt/clippy/test/build
+- [ ] 产物归档与版本号
+- [ ] Slint Royalty-Free 归属写入 About
+- [ ] README：构建、安装、平台能力矩阵、已知限制
+
+**验证**
+
+```bash
+cargo build --release
+# CI 跑通；产物在本地启动一次
+```
+
+**回滚点**：commit `m10-packaging`；保留上一版产物。
+
+## M11 真机验收矩阵
+
+- [ ] Windows 11（x64）
+- [ ] Ubuntu GNOME Wayland
+- [ ] Fedora KDE Plasma 6 Wayland
+- [ ] Arch Sway
+- [ ] Arch Hyprland
+- [ ] 每项记录：系统版本、会话类型、命令、输出、结果、截图/日志
+- [ ] 未覆盖项写入 `docs/known-limitations.md`
+
+**验证**
+
+```bash
+cargo run -- --capabilities --json
+cargo run -- --list
+cargo run -- --touch-list
+```
+
+**完成标准**：PRD 验收标准全部勾选；`docs/known-limitations.md` 与能力矩阵一致。
+
+## 全局验证命令
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all
+```
+
+## 评审门汇总
+
+1. M1 后：核心模型评审（字段是否过度设计、是否覆盖平台差异）
+2. 每个平台后端后：fixture 测试 + 真机冒烟 + 能力矩阵更新
+3. M8 后：UI 评审（线程、托盘、IME、只读降级）
+4. M9 后：CLI 契约评审（退出码、JSON 稳定性）
+5. M10 后：打包与许可证评审
+6. M11 后：全量验收
+
+## 风险触发条件
+
+- 若 Slint 托盘在目标 Linux 桌面不可用：启用 `tray-icon` 回退，仍不可用则在 UI 明确提示。
+- 若 Slint 中文 IME 在 Windows 不可用：先记录，评估是否用原生输入对话框兜底；不得静默吞输入。
+- 若 GNOME Mutter D-Bus 在目标版本不可用：降级为只读，并在能力矩阵注明。
+- 若 Hyprland 触控关键字版本不兼容：返回 `Unsupported` + 手动配置提示，不发假成功。

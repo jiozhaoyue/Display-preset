@@ -1,0 +1,28 @@
+export component MainWindow inherits Window {
+    title: "Display Rig";
+    width: 960px;
+    height: 640px;
+
+    Rectangle {
+        background: #14171c;
+
+        VerticalLayout {
+            padding: 32px;
+            spacing: 10px;
+            alignment: start;
+
+            Text {
+                text: "Display Rig";
+                color: #f4f6fa;
+                font-size: 30px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: "Display presets and touch binding for Windows and Linux";
+                color: #98a2b3;
+                font-size: 14px;
+            }
+        }
+    }
+}

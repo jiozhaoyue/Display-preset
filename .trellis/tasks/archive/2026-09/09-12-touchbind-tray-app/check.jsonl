@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/prd.md", "reason": "验收标准与需求清单"}
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/research/windows-touch-mapping.md", "reason": "校验 FFI 实现是否符合已验证的数据格式与流程"}
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/design.md", "reason": "校验实现与设计一致性"}

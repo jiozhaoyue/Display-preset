@@ -1,0 +1,17 @@
+# Desktop (Rust 原生应用) 开发规范
+
+> 本层规范来自 touchbind 及其后续任务的可执行契约沉淀。
+
+## Guidelines Index
+
+| Guide | Description | Status |
+|-------|-------------|--------|
+| [Display APIs](./display-apis.md) | Windows 显示能力 FFI 契约:模式/排列/主屏/缩放(含未公开 CCD DPI 调用) | Active |
+| [App Contracts](./app-contracts.md) | 配置向后兼容、命令通道三处闭环、全局热键线程契约 | Active |
+
+## 速查(写代码前想一遍)
+
+- 给 `Settings` 加字段 → `#[serde(default)]` + normalize 兜底 + 兼容测试(store.rs 契约)。
+- 加 `Command` → 枚举 + dispatch + 入口 + 菜单 id 编码三处闭环(state.rs 契约)。
+- 动 Windows FFI → 只进 platform/windows.rs,先读 display-apis.md 的红线(set_mode 不得丢旋转、DPI 读法、缩放 FFI 结构)。
+- 输出显示器标识 → 友好名为主,gdi 次要。

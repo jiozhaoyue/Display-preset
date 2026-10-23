@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/research/windows-touch-mapping.md", "reason": "Windows 触控映射/CCD/旋转的已实机验证 API 方案,FFI 实现必须遵循"}
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/research/existing-software.md", "reason": "现有软件调研结论与 Linux/macOS 后端可用命令"}
+{"file": ".trellis/tasks/09-12-touchbind-tray-app/design.md", "reason": "模块划分/数据模型/并发模型/技术栈"}
