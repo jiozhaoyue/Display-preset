@@ -6,11 +6,16 @@
 pub mod gnome_parse;
 pub mod kde_parse;
 pub mod parse;
+pub mod wlroots_parse;
 
 #[cfg(target_os = "linux")]
 pub mod gnome;
 #[cfg(target_os = "linux")]
+pub mod hyprland;
+#[cfg(target_os = "linux")]
 pub mod kde;
+#[cfg(target_os = "linux")]
+pub mod sway;
 #[cfg(target_os = "linux")]
 pub mod unsupported;
 #[cfg(target_os = "linux")]
@@ -40,10 +45,12 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
             Box::new(kde::KdePlatform::new())
         } else if desktop.contains("GNOME") {
             Box::new(gnome::GnomePlatform::new())
-        } else if desktop.contains("SWAY") || desktop.contains("HYPRLAND") {
-            Box::new(unsupported::UnsupportedPlatform::new(
-                "wlroots (Sway/Hyprland) 后端将在 M6 落地。",
-            ))
+        } else if desktop.contains("SWAY") || std::env::var_os("SWAYSOCK").is_some() {
+            Box::new(sway::SwayPlatform::new())
+        } else if desktop.contains("HYPRLAND")
+            || std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some()
+        {
+            Box::new(hyprland::HyprlandPlatform::new())
         } else {
             Box::new(unsupported::UnsupportedPlatform::new(
                 "未识别的 Wayland 桌面；M4 目前支持 KDE Plasma。",

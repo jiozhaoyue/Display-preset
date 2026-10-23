@@ -156,12 +156,14 @@ cargo run -- --touch-list
 
 ## M6 Sway / Hyprland
 
-- [ ] `platform/linux/wlroots.rs`：Sway 与 Hyprland 后端
-- [ ] Sway：`swaymsg` 输出/输入读写；`map_to_output`
-- [ ] Hyprland：`hyprctl` 输出/设备读写；触控 `output` 关键字版本探测
-- [ ] `wlr-randr` 后备
-- [ ] 不支持项（如 primary）标记只读
-- [ ] Sway 与 Hyprland 真机冒烟
+- [x] `platform/linux/wlroots_parse.rs`：Sway/Hyprland JSON 解析
+- [x] `platform/linux/sway.rs` / `hyprland.rs`：两套后端
+- [x] Sway：`swaymsg` 输出/输入读写；`map_to_output`
+- [x] Hyprland：`hyprctl` 输出/设备读写；触控 `output`
+- [ ] `wlr-randr` 后备（未实现；其他 wlroots 桌面走 unsupported 只读）
+- [x] 不支持项（Sway primary 只读；Hyprland 无 primary）如实标记
+- [ ] Sway 与 Hyprland 真机冒烟（需要物理桌面）
+- [x] Linux 编译/测试（WSL：45 unit + 1 integration）
 
 **验证**
 
