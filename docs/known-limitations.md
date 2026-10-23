@@ -24,7 +24,7 @@
 
 - 单元测试只覆盖纯逻辑与解析器；**不能替代真实硬件冒烟**。
 - WSLg 的 X11 只有一个虚拟 X server，不等价于真实多屏/触控 X11 环境。
-- AppImage 脚本已提供，但未在本机运行 `linuxdeploy`；CI 目前只构建 tar.gz。
+- AppImage 已在本机构建并通过 `--version` 冒烟；尚未在真实 Linux 桌面启动 GUI。CI 目前只构建 tar.gz。
 - Windows 安装包脚本已提供；本地未安装 `iscc`，由 CI 安装 Inno Setup 后构建。
 
 ## 验收状态

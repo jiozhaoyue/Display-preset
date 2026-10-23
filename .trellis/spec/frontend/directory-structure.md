@@ -1,54 +1,15 @@
-# Directory Structure
-
-> How frontend code is organized in this project.
-
----
-
-## Overview
-
-<!--
-Document your project's frontend directory structure here.
-
-Questions to answer:
-- Where do components live?
-- How are features/modules organized?
-- Where are shared utilities?
-- How are assets organized?
--->
-
-(To be filled by the team)
-
----
-
-## Directory Layout
+# UI Directory Structure
 
 ```
-<!-- Replace with your actual structure -->
-src/
-├── ...
-└── ...
+ui/main.slint     主窗口、页签、显示器/触控/预设/设置/日志、确认覆盖层、
+                  LayoutCanvas、SystemTrayIcon
+src/ui/mod.rs     slint::include_modules!()、UiState、行模型构建、
+                  事件应用、回调接线、事件泵、倒计时
 ```
 
----
+## 规则
 
-## Module Organization
-
-<!-- How should new features be organized? -->
-
-(To be filled by the team)
-
----
-
-## Naming Conventions
-
-<!-- File and folder naming rules -->
-
-(To be filled by the team)
-
----
-
-## Examples
-
-<!-- Link to well-organized modules as examples -->
-
-(To be filled by the team)
+- 为保持「少代码」，UI 组件集中在 `ui/main.slint`，不拆成大量小文件。
+- 新增页签 → 在 `main.slint` 的 `TabWidget` 内加 `Tab { title: ... }`。
+- 新增跨线程状态 → `src/ui/mod.rs` 的 `UiState` + `Event`，不要直接读平台。
+- 托盘组件 `Tray` 与主窗口在同一 `.slint` 文件；两者不共享 global，回调在 Rust 接线。

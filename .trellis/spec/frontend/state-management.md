@@ -1,51 +1,27 @@
 # State Management
 
-> How state is managed in this project.
+## 三层
 
----
+1. **worker（`src/app.rs`）**：拥有 `Arc<dyn Platform>`、配置、预设、期望触控映射。
+   所有系统调用在这里执行。
+2. **通道**：`Command`（UI → worker）/ `Event`（worker → UI）。
+3. **UI 状态（`src/ui/mod.rs`）**：`Rc<RefCell<UiState>>`，只在 UI 线程访问。
 
-## Overview
+## 事件泵
 
-<!--
-Document your project's state management conventions here.
+- `start_event_pump` 每 100ms `try_recv`，把 `Event` 应用到 Slint 模型。
+- `Displays` → 重建显示器行 + 触控行（触控下拉依赖显示器）。
+- `Capabilities` → 重建能力摘要与控件可用性。
+- `Log/Error` → 追加日志，最多 200 条。
 
-Questions to answer:
-- What state management solution do you use?
-- How is local vs global state decided?
-- How do you handle server state?
-- What are the patterns for derived state?
--->
+## 确认流程
 
-(To be filled by the team)
+- worker 应用变更后发 `ConfirmRequest { seconds: 15 }`。
+- UI 显示覆盖层并倒计时；用户选择或超时 → `AppService::confirm`。
+- worker 的 `execute` 在 15 秒内等待；未确认 → 回滚。
+- 不要用 UI 本地状态替代 worker 的 snapshot/rollback。
 
----
+## 禁止
 
-## State Categories
-
-<!-- Local state, global state, server state, URL state -->
-
-(To be filled by the team)
-
----
-
-## When to Use Global State
-
-<!-- Criteria for promoting state to global -->
-
-(To be filled by the team)
-
----
-
-## Server State
-
-<!-- How server data is cached and synchronized -->
-
-(To be filled by the team)
-
----
-
-## Common Mistakes
-
-<!-- State management mistakes your team has made -->
-
-(To be filled by the team)
+- UI 线程持有 `Box<dyn Platform>`。
+- 在多个线程共享 `MainWindow`（用 `Weak`/`invoke_from_event_loop`）。

@@ -267,7 +267,7 @@ cargo run -- --export /tmp/preset.json
 ## M10 打包与 CI
 
 - [x] Windows：release 构建、Inno Setup 脚本、便携 zip、图标资源（`iscc` 由 CI 安装并构建）
-- [x] Linux：tar.gz 已本机构建（11MB）、`.desktop`、图标；AppImage 脚本已提供（未运行 linuxdeploy）
+- [x] Linux：tar.gz（11MB）与 AppImage（11MB）均已本机构建；AppImage `--version` 通过
 - [x] GitHub Actions：Windows + Ubuntu 矩阵；fmt/clippy/test/build
 - [x] 产物归档与版本号
 - [x] Slint Royalty-Free 归属写入设置页

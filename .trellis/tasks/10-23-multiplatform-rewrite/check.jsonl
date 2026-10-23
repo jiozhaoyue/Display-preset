@@ -1,3 +1,5 @@
 {"file": ".trellis/tasks/10-23-multiplatform-rewrite/prd.md", "reason": "验收标准"}
 {"file": ".trellis/tasks/10-23-multiplatform-rewrite/design.md", "reason": "设计一致性检查"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据流检查"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "质量检查标准"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "UI 冒烟与降级"}

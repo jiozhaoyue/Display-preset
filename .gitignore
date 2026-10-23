@@ -1,5 +1,8 @@
 /target
 /dist/
+/*.AppImage
+/build/
+/AppDir/
 /touchbind/
 /TouchBind-TV.ps1
 /TouchTV-Binding.json

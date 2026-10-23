@@ -1,51 +1,34 @@
-# Quality Guidelines
+# UI Quality Guidelines
 
-> Code quality standards for frontend development.
+## 冒烟
 
----
+```bash
+cargo run
+```
 
-## Overview
+检查：
 
-<!--
-Document your project's quality standards here.
+- 五个页签可切换；显示器卡片显示模式/旋转/缩放/主屏。
+- 布局画布可拖拽；拖拽结束后触发布局变更。
+- 触控页绑定/解绑；不支持时控件禁用且有说明。
+- 预设保存/导入/导出；确认覆盖层 15 秒倒计时。
+- 托盘：显示主窗口 / 刷新 / 退出。
+- 关闭主窗口 = 隐藏到托盘；第二实例唤起。
 
-Questions to answer:
-- What patterns are forbidden?
-- What linting rules do you enforce?
-- What are your testing requirements?
-- What code review standards apply?
--->
+## 能力降级
 
-(To be filled by the team)
+- `Access::Unsupported` → 控件禁用 + 文案说明。
+- 触控 `PendingVerify` → 显示“待生效”，不自动重放。
+- 托盘创建失败 → 主窗口仍可用，不崩溃。
 
----
+## 手工项
 
-## Forbidden Patterns
+- 中文 IME：在预设名称输入框输入中文，确认组合与提交正常。
+- 高 DPI：Windows 125%/150% 下布局不重叠。
+- 真实桌面：KDE/GNOME/Sway/Hyprland 的托盘与页签显示。
 
-<!-- Patterns that should never be used and why -->
+## 禁止
 
-(To be filled by the team)
-
----
-
-## Required Patterns
-
-<!-- Patterns that must always be used -->
-
-(To be filled by the team)
-
----
-
-## Testing Requirements
-
-<!-- What level of testing is expected -->
-
-(To be filled by the team)
-
----
-
-## Code Review Checklist
-
-<!-- What reviewers should check -->
-
-(To be filled by the team)
+- 阻塞 UI 线程的系统调用。
+- 自研通用控件。
+- 在 UI 里静默吞掉平台错误。

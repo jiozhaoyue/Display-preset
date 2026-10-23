@@ -36,6 +36,7 @@
 | `display-rig --list` | 正确解析两个输出（名称/模式/旋转/缩放） |
 | `display-rig --touch-list` | 空表（WSLg 无真实触控设备，合法状态） |
 | `display-rig --capabilities --json` | X11 显示/触控 ReadWrite；热键/自启 Unsupported |
+| AppImage | 构建成功；`APPIMAGE_EXTRACT_AND_RUN=1 ./DisplayRig-v0.1.0-linux-x86_64.AppImage --version` → `display-rig 0.1.0` |
 
 ## 未执行 / 待真实硬件
 
