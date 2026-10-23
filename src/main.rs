@@ -19,42 +19,15 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let args: Vec<String> = std::env::args().collect();
 
-    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
-        println!("{}", cli::version_line());
-        return Ok(());
-    }
-
-    if args.iter().any(|arg| arg == "--capabilities") {
-        match cli::capabilities_json() {
-            Ok(json) => println!("{json}"),
+    if args.len() > 1 {
+        let json = args.iter().any(|argument| argument == "--json");
+        match cli::run(&args) {
+            Ok(()) => return Ok(()),
             Err(error) => {
-                eprintln!("{error}");
+                cli::report_error(&error, json);
                 std::process::exit(error.exit_code());
             }
         }
-        return Ok(());
-    }
-
-    if args.iter().any(|arg| arg == "--list") {
-        match cli::list_displays_json() {
-            Ok(json) => println!("{json}"),
-            Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(error.exit_code());
-            }
-        }
-        return Ok(());
-    }
-
-    if args.iter().any(|arg| arg == "--touch-list") {
-        match cli::list_touch_json() {
-            Ok(json) => println!("{json}"),
-            Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(error.exit_code());
-            }
-        }
-        return Ok(());
     }
 
     // 单实例:已有实例则唤醒它的主窗口后退出。

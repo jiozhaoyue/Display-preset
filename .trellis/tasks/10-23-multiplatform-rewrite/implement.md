@@ -245,13 +245,13 @@ cargo run
 
 ## M9 CLI 与预设
 
-- [ ] `cli.rs`：全部写操作参数
-- [ ] `--json` 机器可读输出
-- [ ] 退出码 0/2/3/4/5/6/7
-- [ ] `--preset apply|save`
-- [ ] `--export` / `--import`，schema 版本检查
-- [ ] CLI 集成测试（`assert_cmd` + mock）
-- [ ] CLI 文档（README 或 `docs/cli.md`）
+- [x] `cli.rs`：全部写操作参数
+- [x] `--json` 机器可读输出（含错误 JSON）
+- [x] 退出码 0/2/3/4/5/6/7
+- [x] `--preset apply|save`
+- [x] `--export` / `--import`，schema 版本检查
+- [x] CLI 集成测试（`std::process::Command`，3 项；未引入 assert_cmd）
+- [x] CLI 文档（`docs/cli.md`）
 
 **验证**
 

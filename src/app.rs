@@ -449,7 +449,7 @@ impl PlanOps for DisplayPlan<'_> {
     }
 }
 
-fn capture_preset(platform: &dyn Platform, name: &str) -> Result<Preset> {
+pub fn capture_preset(platform: &dyn Platform, name: &str) -> Result<Preset> {
     let mut preset = Preset::new(name);
 
     for display in platform.list_displays()? {
@@ -477,7 +477,7 @@ fn capture_preset(platform: &dyn Platform, name: &str) -> Result<Preset> {
     Ok(preset)
 }
 
-fn apply_preset_on(platform: &dyn Platform, preset: &Preset) -> Result<()> {
+pub fn apply_preset_on(platform: &dyn Platform, preset: &Preset) -> Result<()> {
     let live = platform.list_displays()?;
     let live_ids: Vec<DisplayId> = live.iter().map(|display| display.id.clone()).collect();
     let mut positions = Vec::new();
