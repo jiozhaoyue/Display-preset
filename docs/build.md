@@ -76,7 +76,7 @@ bash packaging/linux/appimage.sh 0.1.0
 - KDE 注销后会重置 `outputName`；应用通过拓扑变化监听重新应用。
 - Hyprland 的触控 output 是全局设置，多触控设备会互相覆盖。
 - Windows 触控绑定/解绑需要管理员权限，且会短暂重启 HID 设备。
-- 全局热键尚未实现（M8 未完成项）。
+- 全局热键：Windows 已实现；X11 / Wayland 尚未实现。
 - 真实硬件冒烟仍需在对应桌面环境逐项执行；单元测试不替代真机验证。
 
 ## 许可证与归属

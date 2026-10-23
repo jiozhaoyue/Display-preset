@@ -62,3 +62,56 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 4: Display Rig 多平台重构
+<!-- trellis-session: v=2 fp=display-rig-20261023 -->
+
+**Date**: 2026-10-23
+**Task**: multiplatform-rewrite
+
+### Summary
+
+把 TouchBind 重构为 Display Rig：Rust + Slint 原生应用，Windows + Linux（X11 / KDE / GNOME / Sway / Hyprland），无 Web 技术栈。
+
+### Main Changes
+
+- 新增 `core/`：显示器/触控模型、EDID 匹配、能力矩阵、预设 v1、ApplyPlan 回滚、触控状态机。
+- Windows：CCD/GDI 显示后端、Digimon 触控、单实例、提权、轮询 watcher、自启、全局热键。
+- Linux：X11（xrandr/xinput）、KDE（kscreen-doctor/KWin D-Bus）、GNOME（Mutter DisplayConfig/GSettings）、Sway/Hyprland（swaymsg/hyprctl）。
+- UI：Slint `TabWidget` + `SystemTrayIcon` + 布局画布 + 15 秒确认覆盖层；Command/Event 事件泵。
+- CLI：全量读写、预设导入导出、稳定退出码、JSON 输出；`docs/cli.md`。
+- 打包：Inno Setup、Linux tar.gz/AppImage 脚本、Windows+Ubuntu CI、构建文档。
+
+### Git Commits
+
+| Hash | Message |
+|---|---|
+| `c759a84` | bootstrap Display Rig with Windows display and touch backends |
+| `a51ec89` | add X11 and KDE Wayland backends |
+| `a91bd46` | add GNOME Wayland backend via Mutter DisplayConfig |
+| `047372d` | add Sway and Hyprland backends |
+| `bc29698` | add touch binding status and repair planning |
+| `dfe6f97` | add Slint window, tray, worker service and presets |
+| `fcd2d7b` | complete scriptable CLI and preset IO |
+| `c25d3b3` | add packaging, CI matrix and build docs |
+| `db2f437` | record acceptance matrix and known limitations |
+
+### Testing
+
+- [OK] Windows：69 tests（65 unit + 4 CLI），fmt/clippy 全绿。
+- [OK] WSL Linux：55 tests，fmt/clippy 全绿。
+- [OK] Windows 真机只读：双显示器、触控绑定状态、预设 IO、UI/托盘、单实例、热键注册。
+- [OK] WSLg X11 只读：`rdp-0` / `rdp-2` 解析通过。
+
+### Status
+
+**In Progress** — 代码与文档完成；真实硬件写操作、KDE/GNOME/Sway/Hyprland 真机冒烟、中文 IME 仍待对应桌面环境执行。
+
+### Next Steps
+
+- 在真实 KDE / GNOME / Sway / Hyprland 桌面执行 M11 冒烟。
+- 在用户确认后执行 Windows 模式/旋转/排列/触控绑定写操作。
+- 如需发布：建立远程仓、推送、打 tag、CI 产物归档。
+
+---

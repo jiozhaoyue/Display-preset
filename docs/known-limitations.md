@@ -12,7 +12,7 @@
 
 ## 功能
 
-- **全局热键未实现**：`src/hotkeys.rs` 仍为占位；Windows `RegisterHotKey` / X11 `XGrabKey` / Wayland portal 需要后续接线。
+- **全局热键**：Windows 已实现固定默认值（`Ctrl+Alt+R` / `←` / `→` / `1` / `2` / `F`），按键被占用时仅该条失败并告警；暂不支持自定义。X11 `XGrabKey` 与 Wayland GlobalShortcuts portal 尚未接线。
 - **Windows 触控 `pending` 状态**：注册表已有绑定但 Pointer 映射暂不可读时显示为待生效；自动修复会跳过，避免重启循环。
 - **VHF 虚拟触控设备**：已按「空 VID/PID + 路径含 VHF」过滤；其他厂商虚拟设备可能需要追加规则。
 - **Hyprland 多触控**：当前后端只设置全局 output，不能按设备分别绑定。

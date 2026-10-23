@@ -27,6 +27,7 @@ pub enum Command {
     Refresh,
     ApplyMode(DisplayId, Mode),
     Rotate(DisplayId, Rotation),
+    RotatePrimary(Rotation),
     SetScale(DisplayId, f32),
     SetPrimary(DisplayId),
     ApplyLayout(Vec<(DisplayId, (i32, i32))>),
@@ -76,6 +77,7 @@ impl AppService {
 
         let worker_confirm = confirm.clone();
         let watcher_commands = commands.clone();
+        crate::hotkeys::spawn(commands.clone());
 
         std::thread::spawn(move || {
             let platform: Arc<dyn Platform> = Arc::from(platform());
@@ -160,6 +162,23 @@ impl WorkerState {
             Command::Rotate(id, rotation) => {
                 self.run_direct(|platform| platform.set_rotation(&id, rotation), "旋转")
             }
+            Command::RotatePrimary(rotation) => match self.platform.list_displays() {
+                Ok(displays) => {
+                    if let Some(display) = displays
+                        .iter()
+                        .find(|display| display.primary)
+                        .or_else(|| displays.first())
+                    {
+                        self.run_direct(
+                            |platform| platform.set_rotation(&display.id, rotation),
+                            "热键旋转",
+                        );
+                    } else {
+                        self.log("没有可用显示器");
+                    }
+                }
+                Err(error) => self.log(&format!("读取显示器失败: {error}")),
+            },
             Command::SetScale(id, scale) => {
                 self.run_direct(|platform| platform.set_scale(&id, scale), "缩放")
             }

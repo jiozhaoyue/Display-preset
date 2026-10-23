@@ -215,7 +215,7 @@ cargo test touch -- --nocapture
 - [x] 日志面板(内联)：环形日志（200 条）
 - [x] 确认覆盖层(内联)+ Rust 倒计时：15 秒确认与还原
 - [x] 托盘：Slint `SystemTrayIcon`；创建失败时主窗口仍可用
-- [ ] 全局热键：Windows `RegisterHotKey` / X11 `XGrabKey` / Wayland portal 尽力（未实现，后续）
+- [x] Windows 全局热键（`RegisterHotKey`：Ctrl+Alt+R/←/→/1/2/F）；X11/Wayland 未实现
 - [x] 线程桥：`Command` / `Event` 通道 + 100ms UI 事件泵
 - [x] 单实例：第二次启动唤起已有窗口
 - [x] UI 冒烟：窗口进程 + 托盘启动无崩溃（视觉效果/页签需人工确认）
