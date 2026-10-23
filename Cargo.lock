@@ -1069,7 +1069,6 @@ dependencies = [
  "thiserror 2.0.21",
  "windows",
  "winresource",
- "zbus",
 ]
 
 [[package]]

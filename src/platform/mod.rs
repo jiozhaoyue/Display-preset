@@ -9,6 +9,7 @@ use crate::core::error::{CoreError, Result};
 use crate::core::model::{Display, DisplayId, Mode, Rotation, TouchDevice, TouchDeviceId};
 
 pub mod common;
+pub mod linux;
 pub mod mock;
 
 #[cfg(target_os = "windows")]
@@ -50,14 +51,20 @@ pub fn spawn_show_listener(on_show: impl Fn() + Send + 'static) {
 #[cfg(not(target_os = "windows"))]
 pub fn spawn_show_listener(_on_show: impl Fn() + Send + 'static) {}
 
-/// Returns the backend for the current OS. Non-Windows hosts use the mock
-/// backend until the Linux backends land in M3–M6.
+/// Returns the backend for the current OS and session.
+///
+/// Windows: CCD/GDI + Digimon. Linux: X11 (M3); Wayland returns an explicit
+/// unsupported backend until M4–M6 land the compositor-specific implementations.
 pub fn platform() -> Box<dyn Platform> {
     #[cfg(target_os = "windows")]
     {
         Box::new(windows::WindowsPlatform)
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::detect()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
         Box::new(mock::MockPlatform::default())
     }

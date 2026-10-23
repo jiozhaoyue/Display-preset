@@ -1,0 +1,58 @@
+//! Linux 平台:X11 后端与纯解析器。
+//!
+//! `parse` 不依赖 FFI/子进程,可在所有平台单测;`x11` 只经 `run_command`
+//! 调用 `xrandr` / `xinput`,不链接任何 X11 库。
+
+pub mod kde_parse;
+pub mod parse;
+
+#[cfg(target_os = "linux")]
+pub mod kde;
+#[cfg(target_os = "linux")]
+pub mod unsupported;
+#[cfg(target_os = "linux")]
+pub mod x11;
+
+/// 根据会话环境选择 Linux 后端。
+///
+/// M3 只实现 X11;Wayland 会话返回明确不支持的只读后端,等 M4–M6 落地
+/// KDE / GNOME / wlroots 各自的实现。
+#[cfg(target_os = "linux")]
+pub fn detect() -> Box<dyn crate::platform::Platform> {
+    let wayland = std::env::var("WAYLAND_DISPLAY")
+        .map(|value| !value.is_empty())
+        .unwrap_or(false)
+        || std::env::var("XDG_SESSION_TYPE")
+            .map(|value| value.eq_ignore_ascii_case("wayland"))
+            .unwrap_or(false);
+    let x11 = std::env::var("DISPLAY")
+        .map(|value| !value.is_empty())
+        .unwrap_or(false);
+
+    if wayland {
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+            .unwrap_or_default()
+            .to_ascii_uppercase();
+        if desktop.contains("KDE") {
+            Box::new(kde::KdePlatform::new())
+        } else if desktop.contains("GNOME") {
+            Box::new(unsupported::UnsupportedPlatform::new(
+                "GNOME Wayland 后端将在 M5 落地。",
+            ))
+        } else if desktop.contains("SWAY") || desktop.contains("HYPRLAND") {
+            Box::new(unsupported::UnsupportedPlatform::new(
+                "wlroots (Sway/Hyprland) 后端将在 M6 落地。",
+            ))
+        } else {
+            Box::new(unsupported::UnsupportedPlatform::new(
+                "未识别的 Wayland 桌面；M4 目前支持 KDE Plasma。",
+            ))
+        }
+    } else if x11 {
+        Box::new(x11::X11Platform::new())
+    } else {
+        Box::new(unsupported::UnsupportedPlatform::new(
+            "未检测到 DISPLAY；请在图形会话中运行，或使用 --capabilities 查看能力。",
+        ))
+    }
+}

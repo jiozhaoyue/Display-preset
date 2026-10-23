@@ -98,12 +98,13 @@ cargo test --all
 
 ## M3 Linux X11
 
-- [ ] 会话探测：X11 / Wayland、桌面识别
-- [ ] `platform/linux/x11.rs`：`xrandr` 枚举与写入
-- [ ] 触控：`xinput map-to-output` / 解绑
-- [ ] 解析器 fixture：真实 `xrandr --query`、`xinput list` 输出
-- [ ] 命令缺失/权限不足/超时的降级路径
-- [ ] X11 真机冒烟
+- [x] 会话探测：X11 / Wayland、桌面识别
+- [x] `platform/linux/x11.rs`：`xrandr` 枚举与写入
+- [x] 触控：`xinput map-to-output` / 解绑（矩阵复位）
+- [x] 解析器 fixture：`xrandr --query`、`xinput list --long`
+- [x] 命令缺失/权限不足/超时的降级路径
+- [ ] X11 真机冒烟（需要物理 X11 桌面）
+- [x] Linux 编译/测试（WSL：33 unit + 1 integration）
 
 **验证**
 
@@ -117,11 +118,12 @@ cargo run -- --touch-list
 
 ## M4 KDE Wayland
 
-- [ ] `platform/linux/kde.rs`：`kscreen-doctor` 枚举与写入（优先 JSON，回退文本）
-- [ ] KWin D-Bus：枚举 `InputDevice`、读写 `outputName`
-- [ ] 登录/热插拔后自动重放触控映射
-- [ ] 解析器 fixture：`kscreen-doctor -o`、`-j` 输出
-- [ ] KDE Wayland 真机冒烟（含注销重登）
+- [x] `platform/linux/kde.rs`：`kscreen-doctor -o` 枚举与写入（文本解析）
+- [x] KWin D-Bus：枚举 `InputDevice`、读写 `outputName`（`busctl`）
+- [ ] 登录/热插拔后自动重放触控映射（移至 M7）
+- [x] 解析器 fixture：`kscreen-doctor -o`、`busctl tree/get-property`、`/proc/bus/input/devices`
+- [ ] KDE Wayland 真机冒烟（含注销重登，需要物理 KDE 桌面）
+- [x] Linux 编译/测试（WSL：37 unit + 1 integration）
 
 **验证**
 
