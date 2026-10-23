@@ -203,19 +203,34 @@ cargo test touch -- --nocapture
 
 ## M8 Slint UI
 
-- [ ] `ui/main.slint`：页签、状态栏、能力摘要
-- [ ] `display_card.slint`：模式/刷新率/缩放/旋转/主屏
-- [ ] `layout_canvas.slint`：拖拽排列，发出布局变更
-- [ ] `touch_panel.slint`：设备列表、状态徽标、绑定/解绑
-- [ ] `preset_panel.slint`：应用/保存/导入/导出
-- [ ] `settings_panel.slint`：自启、热键、日志级别、自动修复
-- [ ] `log_panel.slint`：环形日志
-- [ ] `confirm_dialog.slint`：15 秒确认与还原
-- [ ] 托盘：优先 Slint `SystemTrayIcon`；必要时 `tray-icon` 回退
-- [ ] 全局热键：Windows `RegisterHotKey` / X11 `XGrabKey` / Wayland portal 尽力
-- [ ] 线程桥：`Command` / `Event` 通道，`invoke_from_event_loop` 回投
-- [ ] 单实例：第二次启动唤起已有窗口
-- [ ] UI 冒烟：启动、页签、只读徽标、确认对话框、托盘菜单
+> 实现说明:为保持「薄壳/少代码」,UI 全部集中在 `ui/main.slint` 与 `src/ui/mod.rs`,
+> 未拆成多个 `.slint` 文件;组件仍按职责分离。
+
+- [x] `ui/main.slint`：页签、状态栏、能力摘要
+- [x] 显示器卡片(内联)：模式/刷新率/缩放/旋转/主屏
+- [x] `LayoutCanvas`(内联组件)：拖拽排列，发出布局变更
+- [x] 触控面板(内联)：设备列表、状态徽标、绑定/解绑
+- [x] 预设面板(内联)：应用/保存/导入/导出
+- [x] 设置面板(内联)：自启、自动修复、能力摘要
+- [x] 日志面板(内联)：环形日志（200 条）
+- [x] 确认覆盖层(内联)+ Rust 倒计时：15 秒确认与还原
+- [x] 托盘：Slint `SystemTrayIcon`；创建失败时主窗口仍可用
+- [ ] 全局热键：Windows `RegisterHotKey` / X11 `XGrabKey` / Wayland portal 尽力（未实现，后续）
+- [x] 线程桥：`Command` / `Event` 通道 + 100ms UI 事件泵
+- [x] 单实例：第二次启动唤起已有窗口
+- [x] UI 冒烟：窗口进程 + 托盘启动无崩溃（视觉效果/页签需人工确认）
+- [ ] 中文 IME 人工验证（需在真实桌面输入中文）
+
+**验证**
+
+```bash
+cargo run
+# 手工：托盘、页签、只读项、15 秒回滚
+```
+
+**评审门**：是否存在阻塞 UI 线程的调用；是否有自绘通用控件；中文 IME 是否正常。
+
+**回滚点**：commit `m8-ui`。
 
 **验证**
 

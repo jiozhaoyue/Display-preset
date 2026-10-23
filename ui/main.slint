@@ -1,28 +1,449 @@
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView, TabWidget } from "std-widgets.slint";
+
+export struct DisplayRow {
+    index: int,
+    connector: string,
+    name: string,
+    mode: string,
+    rotation: string,
+    scale: string,
+    primary: bool,
+    modes: [string],
+    selected-mode: int,
+    can-write: bool,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+export struct TouchRow {
+    index: int,
+    name: string,
+    vendor: string,
+    product: string,
+    status: string,
+    bound: string,
+    can-write: bool,
+    bound-index: int,
+    display-options: [string],
+}
+
+export struct PresetRow {
+    index: int,
+    name: string,
+    summary: string,
+}
+
+export struct LogRow {
+    index: int,
+    text: string,
+}
+
+component LayoutCanvas inherits Rectangle {
+    in property <[DisplayRow]> displays;
+    callback moved(int, int, int);
+
+    background: #0f1217;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: #2a313c;
+    clip: true;
+
+    for row in root.displays : Rectangle {
+        x: max(0px, row.x * 0.15px);
+        y: max(0px, row.y * 0.15px);
+        width: max(60px, row.w * 0.15px);
+        height: max(45px, row.h * 0.15px);
+        background: row.primary ? #2f6feb : #2a313c;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: #4a5568;
+
+        ta := TouchArea {
+            property <length> start-x;
+            property <length> start-y;
+            property <length> orig-x: parent.x;
+            property <length> orig-y: parent.y;
+
+            moved => {
+                parent.x = max(0px, self.orig-x + self.mouse-x - self.start-x);
+                parent.y = max(0px, self.orig-y + self.mouse-y - self.start-y);
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    self.start-x = self.mouse-x;
+                    self.start-y = self.mouse-y;
+                    self.orig-x = parent.x;
+                    self.orig-y = parent.y;
+                } else if event.kind == PointerEventKind.up {
+                    root.moved(row.index, round(parent.x / 1px / 0.15), round(parent.y / 1px / 0.15));
+                }
+            }
+        }
+
+        Text {
+            x: 5px;
+            y: 5px;
+            text: row.name;
+            color: #ffffff;
+            font-size: 11px;
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Display Rig";
-    width: 960px;
-    height: 640px;
+    width: 1080px;
+    height: 720px;
+    background: #14171c;
 
-    Rectangle {
-        background: #14171c;
+    in property <[DisplayRow]> displays;
+    in property <[TouchRow]> touches;
+    in property <[PresetRow]> presets;
+    in property <[LogRow]> logs;
+    in property <string> status-text: "就绪";
+    in property <string> capabilities-text: "";
+    in property <bool> busy: false;
+    in-out property <bool> auto-repair: true;
+    in-out property <bool> autostart: false;
+    in property <bool> confirm-visible: false;
+    in property <int> confirm-seconds: 15;
+    in-out property <string> preset-name: "";
 
-        VerticalLayout {
-            padding: 32px;
+    callback refresh();
+    callback apply-mode(int, string);
+    callback rotate(int, int);
+    callback set-primary(int);
+    callback layout-changed(int, int, int);
+    callback bind-touch(int, string);
+    callback unbind-touch(int);
+    callback apply-preset(int);
+    callback save-preset(string);
+    callback import-preset();
+    callback export-preset();
+    callback set-autostart(bool);
+    callback set-auto-repair(bool);
+    callback confirm-keep();
+    callback confirm-revert();
+    callback quit();
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
             spacing: 10px;
-            alignment: start;
-
             Text {
                 text: "Display Rig";
                 color: #f4f6fa;
-                font-size: 30px;
+                font-size: 24px;
                 font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.status-text;
+                color: #98a2b3;
+                vertical-alignment: center;
+            }
+            Button {
+                text: "刷新";
+                enabled: !root.busy;
+                clicked => { root.refresh(); }
+            }
+        }
+
+        TabWidget {
+            Tab {
+                title: "显示器";
+                HorizontalLayout {
+                    spacing: 12px;
+
+                    ScrollView {
+                        width: 55%;
+                        VerticalLayout {
+                            spacing: 10px;
+                            for row in root.displays : Rectangle {
+                                height: 148px;
+                                border-radius: 8px;
+                                background: #1d222a;
+                                border-width: 1px;
+                                border-color: #2a313c;
+
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+
+                                    Text {
+                                        text: row.name + "  (" + row.connector + ")";
+                                        color: #e6eaf0;
+                                        font-weight: 600;
+                                    }
+                                    Text {
+                                        text: "当前 " + row.mode + "   旋转 " + row.rotation + "   缩放 " + row.scale;
+                                        color: #98a2b3;
+                                        font-size: 12px;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        ComboBox {
+                                            model: row.modes;
+                                            current-index: row.selected-mode;
+                                            enabled: row.can-write;
+                                            selected(value) => { root.apply-mode(row.index, value); }
+                                        }
+                                        Button {
+                                            text: "0°";
+                                            enabled: row.can-write;
+                                            clicked => { root.rotate(row.index, 0); }
+                                        }
+                                        Button {
+                                            text: "90°";
+                                            enabled: row.can-write;
+                                            clicked => { root.rotate(row.index, 90); }
+                                        }
+                                        Button {
+                                            text: "180°";
+                                            enabled: row.can-write;
+                                            clicked => { root.rotate(row.index, 180); }
+                                        }
+                                        Button {
+                                            text: "270°";
+                                            enabled: row.can-write;
+                                            clicked => { root.rotate(row.index, 270); }
+                                        }
+                                        Button {
+                                            text: "设为主屏";
+                                            enabled: row.can-write;
+                                            clicked => { root.set-primary(row.index); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    LayoutCanvas {
+                        width: 45%;
+                        displays: root.displays;
+                        moved(index, x, y) => { root.layout-changed(index, x, y); }
+                    }
+                }
             }
 
-            Text {
-                text: "Display presets and touch binding for Windows and Linux";
-                color: #98a2b3;
-                font-size: 14px;
+            Tab {
+                title: "触控";
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 10px;
+                        for row in root.touches : Rectangle {
+                            height: 104px;
+                            border-radius: 8px;
+                            background: #1d222a;
+
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+
+                                Text {
+                                    text: row.name + "   " + row.vendor + ":" + row.product;
+                                    color: #e6eaf0;
+                                }
+                                Text {
+                                    text: "状态 " + row.status + "   绑定 " + row.bound;
+                                    color: #98a2b3;
+                                    font-size: 12px;
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    ComboBox {
+                                        model: row.display-options;
+                                        current-index: row.bound-index;
+                                        enabled: row.can-write;
+                                        selected(value) => { root.bind-touch(row.index, value); }
+                                    }
+                                    Button {
+                                        text: "解绑";
+                                        enabled: row.can-write;
+                                        clicked => { root.unbind-touch(row.index); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "预设";
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            text <=> root.preset-name;
+                            placeholder-text: "预设名称";
+                        }
+                        Button {
+                            text: "保存当前";
+                            clicked => { root.save-preset(root.preset-name); }
+                        }
+                        Button {
+                            text: "导入";
+                            clicked => { root.import-preset(); }
+                        }
+                        Button {
+                            text: "导出";
+                            clicked => { root.export-preset(); }
+                        }
+                    }
+
+                    ScrollView {
+                        VerticalLayout {
+                            spacing: 8px;
+                            for row in root.presets : Rectangle {
+                                height: 58px;
+                                border-radius: 6px;
+                                background: #1d222a;
+
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 8px;
+                                    Text {
+                                        text: row.name;
+                                        color: #e6eaf0;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: row.summary;
+                                        color: #98a2b3;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Button {
+                                        text: "应用";
+                                        clicked => { root.apply-preset(row.index); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "设置";
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+
+                    CheckBox {
+                        text: "开机自启";
+                        checked <=> root.autostart;
+                        toggled => { root.set-autostart(root.autostart); }
+                    }
+                    CheckBox {
+                        text: "触控失效时自动修复";
+                        checked <=> root.auto-repair;
+                        toggled => { root.set-auto-repair(root.auto-repair); }
+                    }
+                    Text {
+                        text: root.capabilities-text;
+                        color: #98a2b3;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    Button {
+                        text: "退出";
+                        clicked => { root.quit(); }
+                    }
+                }
+            }
+
+            Tab {
+                title: "日志";
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for row in root.logs : Text {
+                            text: row.text;
+                            color: #c8d0da;
+                            font-size: 12px;
+                        }
+                    }
+                }
             }
         }
     }
+
+    if root.confirm-visible : Rectangle {
+        background: #000000a0;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+
+            Rectangle {
+                width: 380px;
+                height: 170px;
+                border-radius: 10px;
+                background: #1d222a;
+
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "保留新的显示设置？";
+                        color: #f4f6fa;
+                        font-size: 18px;
+                    }
+                    Text {
+                        text: "将在 " + root.confirm-seconds + " 秒后自动还原";
+                        color: #98a2b3;
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button {
+                            text: "保留";
+                            clicked => { root.confirm-keep(); }
+                        }
+                        Button {
+                            text: "还原";
+                            clicked => { root.confirm-revert(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    icon: @image-url("../assets/tray.png");
+    tooltip: "Display Rig";
+    title: "Display Rig";
+
+    Menu {
+        MenuItem {
+            title: "显示主窗口";
+            activated => { root.show-window(); }
+        }
+        MenuItem {
+            title: "刷新";
+            activated => { root.refresh(); }
+        }
+        MenuItem {
+            title: "退出";
+            activated => { root.quit(); }
+        }
+    }
+
+    callback show-window();
+    callback refresh();
+    callback quit();
 }

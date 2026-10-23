@@ -63,8 +63,30 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
+    let service = app::AppService::spawn();
+    let state = ui::new_state();
+
     let window = ui::create_main_window()?;
-    // 后台监听"唤起面板"信号;回调在 Slint 事件循环线程上执行,避免跨线程操作窗口。
+    ui::wire_callbacks(&window, &service, &state);
+    let _event_timer = ui::start_event_pump(&window, &service, &state);
+    let _confirm_timer = ui::start_confirm_countdown(&window, &service);
+
+    // 关闭主窗口 = 隐藏到托盘,进程继续运行。
+    let weak = window.as_weak();
+    window.window().on_close_requested(move || {
+        if let Some(window) = weak.upgrade() {
+            let _ = window.hide();
+        }
+        slint::CloseRequestResponse::KeepWindowShown
+    });
+
+    // 托盘失败不影响主窗口(某些 Linux 桌面没有托盘宿主)。
+    let tray = ui::create_tray().ok();
+    if let Some(tray) = &tray {
+        ui::wire_tray(tray, &service, &window);
+    }
+
+    // 第二实例唤醒本窗口;回调在 Slint 事件循环线程上执行。
     let weak = window.as_weak();
     platform::spawn_show_listener(move || {
         let weak = weak.clone();
@@ -75,5 +97,7 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     });
+
+    service.send(app::Command::Refresh);
     window.run()
 }
