@@ -284,13 +284,14 @@ cargo build --release
 
 ## M11 真机验收矩阵
 
-- [ ] Windows 11（x64）
-- [ ] Ubuntu GNOME Wayland
-- [ ] Fedora KDE Plasma 6 Wayland
-- [ ] Arch Sway
-- [ ] Arch Hyprland
-- [ ] 每项记录：系统版本、会话类型、命令、输出、结果、截图/日志
-- [ ] 未覆盖项写入 `docs/known-limitations.md`
+- [x] Windows 11（x64）：只读枚举/触控/capabilities/preset/UI/单实例；写操作待用户确认
+- [x] Linux X11（WSLg）：`rdp-0` / `rdp-2` 只读枚举通过
+- [ ] Ubuntu GNOME Wayland（需要物理桌面）
+- [ ] Fedora KDE Plasma 6 Wayland（需要物理桌面）
+- [ ] Arch Sway（需要物理桌面）
+- [ ] Arch Hyprland（需要物理桌面）
+- [x] 记录：系统版本、会话类型、命令、输出、结果（`docs/acceptance.md`）
+- [x] 未覆盖项写入 `docs/known-limitations.md`
 
 **验证**
 
