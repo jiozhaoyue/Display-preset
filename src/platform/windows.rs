@@ -923,7 +923,21 @@ fn map_touch_device(info: &TouchSnapshot, displays: &[Display]) -> TouchDevice {
             path: Some(info.interface_path.clone()).filter(|path| !path.is_empty()),
         },
         bound_display: by_registry.or(by_position),
+        // 注册表已声明绑定、但 Pointer 实际映射尚未刷新 → 设备可能仍在重启。
+        pending_verify: info.digimon_value.is_some() && info.current_display.is_none(),
     }
+}
+
+/// 过滤 VHF 虚拟触控设备:VID/PID 为空且路径含 "VHF"。
+/// 这类设备是系统虚拟层,不是真实触控屏,不应参与绑定。
+fn is_virtual_touch(device: &TouchDevice) -> bool {
+    device.id.vendor_id.is_empty()
+        && device.id.product_id.is_empty()
+        && device
+            .id
+            .path
+            .as_deref()
+            .is_some_and(|path| path.to_ascii_uppercase().contains("VHF"))
 }
 
 impl WindowsPlatform {
@@ -1477,6 +1491,7 @@ impl Platform for WindowsPlatform {
         Ok(snapshots
             .iter()
             .map(|snapshot| map_touch_device(snapshot, &displays))
+            .filter(|device| !is_virtual_touch(device))
             .collect())
     }
 
@@ -1696,6 +1711,36 @@ mod tests {
             current_display: None,
             digimon_value: None,
         }
+    }
+
+    #[test]
+    fn filters_vhf_virtual_touch_devices() {
+        let virtual_device = TouchDevice {
+            id: TouchDeviceId {
+                vendor_id: String::new(),
+                product_id: String::new(),
+                name: "HID-compliant touch screen".into(),
+                path: Some(
+                    "\\\\?\\HID#HID_DEVICE_SYSTEM_VHF&Col05#2&320685b0&0&0004#{4d1e55b2}"
+                        .to_string(),
+                ),
+            },
+            bound_display: None,
+            pending_verify: false,
+        };
+        assert!(is_virtual_touch(&virtual_device));
+
+        let real_device = TouchDevice {
+            id: TouchDeviceId {
+                vendor_id: "1d50".into(),
+                product_id: "8572".into(),
+                name: "HID-compliant touch screen".into(),
+                path: Some("\\\\?\\HID#VID_1D50&PID_8572#8&22f1cf0c&0&0000#{4d1e55b2}".to_string()),
+            },
+            bound_display: None,
+            pending_verify: false,
+        };
+        assert!(!is_virtual_touch(&real_device));
     }
 
     #[test]

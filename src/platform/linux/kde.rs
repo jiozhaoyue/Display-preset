@@ -255,6 +255,7 @@ impl Platform for KdePlatform {
                     path: Some(format!("kwin:{path}")),
                 },
                 bound_display,
+                pending_verify: false,
             });
         }
         Ok(out)

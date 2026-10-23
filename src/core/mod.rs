@@ -6,3 +6,4 @@ pub mod identity;
 pub mod model;
 pub mod plan;
 pub mod preset;
+pub mod touch;

@@ -313,6 +313,7 @@ fn push_touch_device(
         // X11 没有直接查询"设备映射到哪个输出"的属性;M7 可从
         // Coordinate Transformation Matrix 推导,这里保守返回 None。
         bound_display: None,
+        pending_verify: false,
     });
 }
 

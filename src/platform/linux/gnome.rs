@@ -297,6 +297,7 @@ impl Platform for GnomePlatform {
             out.push(TouchDevice {
                 id: device,
                 bound_display,
+                pending_verify: false,
             });
         }
         Ok(out)

@@ -109,6 +109,9 @@ pub struct TouchDevice {
     pub id: TouchDeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bound_display: Option<DisplayId>,
+    /// 平台已经写入绑定,但实际映射尚未刷新(设备可能仍在重启)。
+    #[serde(default)]
+    pub pending_verify: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -91,6 +91,7 @@ impl Default for MockPlatform {
                 path: None,
             },
             bound_display: None,
+            pending_verify: false,
         };
         let mut capabilities = Capabilities::unsupported();
         capabilities.displays = Access::ReadWrite;

@@ -49,11 +49,12 @@ fn touch_signature(touch: &[TouchDevice]) -> String {
         };
         let _ = writeln!(
             out,
-            "touch:{vendor}:{product}|name={name}|path={path}|bound={bound}",
+            "touch:{vendor}:{product}|name={name}|path={path}|bound={bound}|pending={pending}",
             vendor = device.id.vendor_id,
             product = device.id.product_id,
             name = device.id.name,
             path = device.id.path.as_deref().unwrap_or("-"),
+            pending = device.pending_verify,
         );
     }
     out
@@ -142,6 +143,7 @@ mod tests {
                 path: Some(format!("\\\\?\\HID#{vendor}#{product}")),
             },
             bound_display: bound.map(DisplayId::from_connector),
+            pending_verify: false,
         }
     }
 

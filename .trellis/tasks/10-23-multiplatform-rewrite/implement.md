@@ -176,14 +176,22 @@ cargo run -- --capabilities --json
 
 ## M7 触控绑定与自动修复（跨平台收口）
 
-- [ ] 统一 `TouchBinding` 模型与状态机：已绑定 / 待生效 / 不一致 / 未绑定 / 不支持
-- [ ] 触控状态校验（BoundOk / PendingVerify / Mismatch / Unbound）
-- [ ] 过滤 VHF 虚拟触控设备（空 VID/PID）
-- [ ] 自动修复策略：拓扑变化触发校验，仅在必要时重放
-- [ ] 避免周期性断连：绑定正确时绝不重启设备
-- [ ] 配置持久化：设备 → 显示器映射按稳定标识保存
-- [ ] 平台能力差异在 UI/CLI 中如实呈现
-- [ ] 自动化测试：MockPlatform 覆盖修复/不修复分支
+- [x] 统一 `TouchBinding` 模型与状态机：已绑定 / 待生效 / 不一致 / 未绑定 / 不支持
+- [x] 触控状态校验（BoundOk / PendingVerify / Mismatch / Unbound）
+- [x] 过滤 VHF 虚拟触控设备（空 VID/PID）
+- [x] 自动修复策略：纯 `plan_repairs`，仅在 Unbound/Mismatch 时重放（app 接线在 M8）
+- [x] 避免周期性断连：绑定正确时绝不重启设备；PendingVerify 不动作
+- [x] 配置持久化：预设模型已支持 `TouchTarget`（文件存储与 CLI 在 M9）
+- [ ] 平台能力差异在 UI/CLI 中如实呈现（M8/M9）
+- [x] 自动化测试：覆盖修复/不修复分支、VHF 过滤
+
+**验证**
+
+```bash
+cargo test touch -- --nocapture
+```
+
+**回滚点**：commit `m7-touch`。
 
 **验证**
 

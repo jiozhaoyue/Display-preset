@@ -213,6 +213,7 @@ pub fn parse_sway_inputs(json: &str) -> Result<Vec<TouchDevice>, String> {
                 path: Some(format!("sway:{identifier}")),
             },
             bound_display: None,
+            pending_verify: false,
         });
     }
 
@@ -376,6 +377,7 @@ pub fn parse_hyprland_devices(
                 path: Some(format!("hyprland:{name}")),
             },
             bound_display: None,
+            pending_verify: false,
         });
     }
     Ok(result)
