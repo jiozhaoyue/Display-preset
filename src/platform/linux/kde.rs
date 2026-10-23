@@ -124,6 +124,8 @@ impl Platform for KdePlatform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
+        // XDG autostart 与桌面无关，Linux 后端统一可写。
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "KDE Wayland：显示操作通过 kscreen-doctor，触控映射通过 KWin D-Bus".to_string(),
             "注销后 KWin 会重置触控 outputName，需要应用重新应用".to_string(),

@@ -23,8 +23,8 @@ pub mod x11;
 
 /// 根据会话环境选择 Linux 后端。
 ///
-/// M3 只实现 X11;Wayland 会话返回明确不支持的只读后端,等 M4–M6 落地
-/// KDE / GNOME / wlroots 各自的实现。
+/// X11 走 xrandr/xinput；Wayland 按桌面分别走 KDE / GNOME / wlroots，
+/// 未识别的桌面返回明确不支持的只读后端。
 #[cfg(target_os = "linux")]
 pub fn detect() -> Box<dyn crate::platform::Platform> {
     let wayland = std::env::var("WAYLAND_DISPLAY")
@@ -53,7 +53,7 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
             Box::new(hyprland::HyprlandPlatform::new())
         } else {
             Box::new(unsupported::UnsupportedPlatform::new(
-                "未识别的 Wayland 桌面；M4 目前支持 KDE Plasma。",
+                "未识别的 Wayland 桌面；已支持 KDE Plasma、GNOME、Sway、Hyprland。",
             ))
         }
     } else if x11 {

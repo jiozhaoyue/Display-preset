@@ -50,3 +50,17 @@ fn set_scale_percent(&self, gdi: &str, percent: u32) -> Result<()>;
 ### 7. Wrong vs Correct
 **Wrong**:`GetDpiForMonitor` 直接读缩放 —— CLI/非 DPI-aware 进程被虚拟化成 96 DPI,所有屏恒显示 100%(v0.1 实测 bug)。
 **Correct**:GET_DPI_SCALE 档位优先,GetDpiForMonitor 仅回退;进程需要 DPI awareness 时另行走 manifest/SetProcessDpiAwareness。
+
+## Scenario: Digimon 触控绑定/解绑(Display Rig Windows)
+
+### 1. Contracts
+- 绑定值名 = `20-<触控接口路径>`,数据 = `\?\DISPLAY#...`;读写前都先 normalize(`\??\` ↔ `\?\`,大小写不敏感)。
+- 解绑**不得**先用固定小缓冲区 `RegQueryValueExW` 判断存在性:绑定值是长 REG_SZ,缓冲不足返回
+  `ERROR_MORE_DATA`,会被误判为「不存在」而静默跳过删除(2026-10-23 真机复现)。
+- 正确做法:直接 `RegDeleteValueW`,按 `ERROR_SUCCESS` / `ERROR_FILE_NOT_FOUND` 区分;
+  其他错误必须返回结构化 `CoreError::Platform`,不得吞掉。
+- 删除成功后 `pnputil /restart-device` 并等待 ≥1.2s,再重新枚举验证。
+
+### 2. Validation
+- 实机解绑后:`--touch-list` 的 `bound_display` 为空、`pending_verify=false`,注册表对应值消失。
+- 重绑后:恢复到目标显示器,状态允许为 `pending`(注册表已写、Pointer 映射未即时可读)。

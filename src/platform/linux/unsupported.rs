@@ -18,6 +18,8 @@ impl UnsupportedPlatform {
 impl Platform for UnsupportedPlatform {
     fn capabilities(&self) -> Capabilities {
         let mut capabilities = Capabilities::unsupported();
+        // 自启走 XDG autostart 桌面项，不依赖具体桌面环境。
+        capabilities.autostart = crate::core::capability::Access::ReadWrite;
         capabilities.notes.push(self.note.clone());
         capabilities
     }

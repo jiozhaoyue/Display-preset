@@ -62,7 +62,7 @@ cargo run -- --capabilities --json | python -m json.tool
 - [x] `capabilities`：Windows 显示能力 ReadWrite；触控暂 Unsupported
 - [x] 解析器/FFI 封装单测（不依赖真实硬件）
 - [x] Windows 真机冒烟：枚举（`--list` 已读取真实显示器：3840x2160@100Hz、scale 1.75）
-- [ ] Windows 写操作冒烟：模式/旋转/主屏/排列（会改动当前显示配置，需用户确认后执行）
+- [x] Windows 写操作冒烟：模式/旋转/缩放/主屏/排列（2026-10-23 用户批准后执行，全部读回校验并恢复原状）
 
 **验证**
 
@@ -82,7 +82,7 @@ cargo test --all
 - [x] Digimon 读写、`pnputil /restart-device`、绑定后验证
 - [x] `bind_touch` / `unbind_touch` 映射到 `TouchDeviceId` / `DisplayId`
 - [x] `is_elevated` + `bind/unbind` 权限检查
-- [ ] 真机绑定/解绑冒烟（需管理员并会重启 HID 设备，待用户确认）
+- [x] 真机绑定/解绑冒烟（2026-10-23 提权执行；解绑修复了长 REG_SZ 误判，重绑恢复 DISPLAY2）
 
 **回滚点**：commit `m2b-windows-touch`。
 
@@ -179,10 +179,10 @@ cargo run -- --capabilities --json
 - [x] 统一 `TouchBinding` 模型与状态机：已绑定 / 待生效 / 不一致 / 未绑定 / 不支持
 - [x] 触控状态校验（BoundOk / PendingVerify / Mismatch / Unbound）
 - [x] 过滤 VHF 虚拟触控设备（空 VID/PID）
-- [x] 自动修复策略：纯 `plan_repairs`，仅在 Unbound/Mismatch 时重放（app 接线在 M8）
+- [x] 自动修复策略：纯 `plan_repairs`，仅在 Unbound/Mismatch 时重放（app 接线在 M8；2026-10-23 补 `RepairAuto`，受 `config.auto_repair` 门控；启动/登录时按最近应用预设恢复目标）
 - [x] 避免周期性断连：绑定正确时绝不重启设备；PendingVerify 不动作
 - [x] 配置持久化：预设模型已支持 `TouchTarget`（文件存储与 CLI 在 M9）
-- [ ] 平台能力差异在 UI/CLI 中如实呈现（M8/M9）
+- [x] 平台能力差异在 UI/CLI 中如实呈现（M8/M9；2026-10-23 修正 Windows 热键/自启与 Linux 自启能力位）
 - [x] 自动化测试：覆盖修复/不修复分支、VHF 过滤
 
 **验证**

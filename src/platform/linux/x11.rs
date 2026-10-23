@@ -38,9 +38,11 @@ impl Platform for X11Platform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
+        // XDG autostart 与桌面无关，Linux 后端统一可写。
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "X11 触控映射通过 xinput，注销后需重新应用".to_string(),
-            "Wayland 会话请等待 M4–M6 后端".to_string(),
+            "Wayland 会话请使用对应桌面后端（KDE / GNOME / Sway / Hyprland）".to_string(),
         ];
         capabilities
     }

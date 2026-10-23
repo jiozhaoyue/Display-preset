@@ -57,6 +57,8 @@ impl Platform for SwayPlatform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
+        // XDG autostart 与桌面无关，Linux 后端统一可写。
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "Sway：显示/触控通过 swaymsg IPC；Sway 没有主屏写入语义".to_string(),
             "重载 Sway 配置后需要重新应用触控映射".to_string(),

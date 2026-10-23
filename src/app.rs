@@ -34,6 +34,8 @@ pub enum Command {
     BindTouch(TouchDeviceId, DisplayId),
     UnbindTouch(TouchDeviceId),
     Repair,
+    /// 拓扑/触控变化触发的自动修复；受 `config.auto_repair` 门控。
+    RepairAuto,
     ApplyPreset(usize),
     SavePreset(String),
     ImportPreset(String),
@@ -91,7 +93,7 @@ impl AppService {
                         event,
                         PlatformEvent::TopologyChanged | PlatformEvent::TouchChanged
                     ) {
-                        let _ = watcher_commands.send(Command::Repair);
+                        let _ = watcher_commands.send(Command::RepairAuto);
                     }
                 }
             });
@@ -107,8 +109,11 @@ impl AppService {
             };
             state.config = state.store.load_config().unwrap_or_default();
             state.presets = state.store.load_presets().unwrap_or_default();
+            // 登录/启动时恢复上次应用的触控目标,再按配置决定是否重放。
+            state.desired_touch = desired_touch_from(&state.config, &state.presets);
             state.refresh();
             let _ = state.event_tx.send(Event::Presets(state.presets.clone()));
+            state.maybe_auto_repair();
 
             while let Ok(command) = command_rx.recv() {
                 state.handle(command);
@@ -193,6 +198,7 @@ impl WorkerState {
                 self.run_direct(|platform| platform.unbind_touch(&device), "解绑触控")
             }
             Command::Repair => self.maybe_repair(),
+            Command::RepairAuto => self.maybe_auto_repair(),
             Command::ApplyPreset(index) => self.apply_preset(index),
             Command::SavePreset(name) => self.save_preset(&name),
             Command::ImportPreset(path) => self.import_preset(&path),
@@ -286,6 +292,12 @@ impl WorkerState {
         }
     }
 
+    fn maybe_auto_repair(&self) {
+        if self.config.auto_repair {
+            self.maybe_repair();
+        }
+    }
+
     fn maybe_repair(&self) {
         if self.desired_touch.is_empty() {
             return;
@@ -294,15 +306,22 @@ impl WorkerState {
             return;
         };
         let supported = self.platform.capabilities().touch_binding.can_write();
+        let mut acted = false;
         for action in touch::plan_repairs(&touches, &self.desired_touch, supported) {
             let RepairAction::Bind { device, display } = action;
             match self.platform.bind_touch(&device, &display) {
-                Ok(()) => self.log(&format!(
-                    "已自动修复触控绑定: {} → {}",
-                    device.name, display.connector
-                )),
+                Ok(()) => {
+                    acted = true;
+                    self.log(&format!(
+                        "已自动修复触控绑定: {} → {}",
+                        device.name, display.connector
+                    ));
+                }
                 Err(error) => self.log(&format!("自动修复失败: {error}")),
             }
+        }
+        if acted {
+            self.refresh();
         }
     }
 
@@ -320,6 +339,11 @@ impl WorkerState {
                     .iter()
                     .map(|target| (target.device.clone(), target.display.clone()))
                     .collect();
+                // 记录最近应用的预设,供下次启动/登录重放触控绑定。
+                self.config.last_preset = Some(preset.name.clone());
+                if let Err(error) = self.store.save_config(&self.config) {
+                    self.log(&format!("保存设置失败: {error}"));
+                }
                 self.log(&format!("已应用预设「{}」", preset.name));
             }
             Err(error) => self.log(&format!("应用预设失败: {error}")),
@@ -550,4 +574,113 @@ pub fn apply_preset_on(platform: &dyn Platform, preset: &Preset) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// 从「最近应用的预设」恢复触控修复目标;预设已删除时返回空表。
+fn desired_touch_from(config: &Config, presets: &[Preset]) -> Vec<(TouchDeviceId, DisplayId)> {
+    let Some(name) = config.last_preset.as_deref() else {
+        return Vec::new();
+    };
+    presets
+        .iter()
+        .find(|preset| preset.name == name)
+        .map(|preset| {
+            preset
+                .touch
+                .iter()
+                .map(|target| (target.device.clone(), target.display.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::mock::MockPlatform;
+
+    fn worker(auto_repair: bool) -> (WorkerState, Receiver<Event>, Arc<MockPlatform>) {
+        let platform = Arc::new(MockPlatform::default());
+        let display = platform.list_displays().expect("mock displays")[0]
+            .id
+            .clone();
+        let touch = platform.list_touch().expect("mock touch")[0].id.clone();
+        let (event_tx, event_rx) = unbounded();
+        let state = WorkerState {
+            platform: platform.clone(),
+            store: Store::with_dir(std::env::temp_dir().join("display-rig-app-tests")),
+            config: Config {
+                auto_repair,
+                autostart: false,
+                last_preset: None,
+            },
+            presets: Vec::new(),
+            desired_touch: vec![(touch, display)],
+            event_tx,
+            confirm: Arc::new(Mutex::new(None)),
+        };
+        (state, event_rx, platform)
+    }
+
+    fn touch_bound(platform: &MockPlatform) -> bool {
+        platform.list_touch().expect("mock touch")[0]
+            .bound_display
+            .is_some()
+    }
+
+    #[test]
+    fn auto_repair_is_gated_by_config() {
+        let (mut disabled, _rx, platform) = worker(false);
+        disabled.handle(Command::RepairAuto);
+        assert!(!touch_bound(&platform), "关闭自动修复后不得重绑");
+
+        let (mut enabled, _rx, platform) = worker(true);
+        enabled.handle(Command::RepairAuto);
+        assert!(touch_bound(&platform), "开启自动修复后才允许重绑");
+    }
+
+    #[test]
+    fn manual_repair_ignores_config_gate() {
+        let (mut state, _rx, platform) = worker(false);
+        state.handle(Command::Repair);
+        assert!(touch_bound(&platform), "手动修复不受自动修复开关影响");
+    }
+
+    #[test]
+    fn startup_restores_last_applied_preset_touch_targets() {
+        let device = TouchDeviceId {
+            vendor_id: "04f3".to_string(),
+            product_id: "2d4a".to_string(),
+            name: "ELAN Touchscreen".to_string(),
+            path: None,
+        };
+        let display = DisplayId {
+            connector: "HDMI-1".to_string(),
+            edid_vendor: None,
+            edid_product: None,
+            edid_serial: None,
+            interface_path: None,
+        };
+        let mut preset = Preset::new("工作");
+        preset.touch.push(TouchTarget {
+            device: device.clone(),
+            display: display.clone(),
+        });
+
+        let config = Config {
+            last_preset: Some("工作".to_string()),
+            ..Config::default()
+        };
+        assert_eq!(
+            desired_touch_from(&config, &[preset.clone()]),
+            vec![(device, display)]
+        );
+
+        let missing = Config {
+            last_preset: Some("不存在".to_string()),
+            ..Config::default()
+        };
+        assert!(desired_touch_from(&missing, &[preset]).is_empty());
+        assert!(desired_touch_from(&Config::default(), &[]).is_empty());
+    }
 }

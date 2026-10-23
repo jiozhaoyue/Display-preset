@@ -164,6 +164,8 @@ impl Platform for GnomePlatform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
+        // XDG autostart 与桌面无关，Linux 后端统一可写。
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "GNOME Wayland：显示通过 Mutter DisplayConfig，触控通过 GSettings".to_string(),
             "GNOME 的触控映射按 vendor:product 存储，注销后保留".to_string(),

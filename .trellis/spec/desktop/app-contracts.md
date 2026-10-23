@@ -61,3 +61,20 @@ pub fn set_hotkeys(Vec<HotkeyBinding>); // 任意线程调用:暂存表 + PostMe
 ### 3. Wrong vs Correct
 **Wrong**:CLI 新 flag 忘记加入 `is_cli_mode()` → 落 GUI 分支,无参/解析失败时弹 UAC。
 **Correct**:每个新 flag 同时登记进 `is_cli_mode`(有专门测试钉住)。
+
+## Scenario 4:能力矩阵与自动修复门控(Display Rig)
+
+### 1. Scope / Trigger
+- Trigger:落地平台运行时功能(热键、自启、触控修复)后,或新增/替换平台后端。
+
+### 2. Signatures / Contracts
+- `Platform::capabilities()` 必须与真实可执行能力一致:功能落地当次就更新能力位,
+  不得保留"等后续里程碑再开"的占位 `Unsupported`。UI 能力摘要与 `--capabilities --json` 共用此矩阵。
+- 自动修复有两个入口:`Command::Repair`(手动:热键/CLI)不受配置门控;
+  `Command::RepairAuto`(watcher 的拓扑/触控变化触发)必须检查 `config.auto_repair`,
+  关闭时不得发生任何绑定写操作。
+- 两条入口最终都走 `touch::plan_repairs`;`PendingVerify` 与已正确绑定的状态不得触发设备重启。
+
+### 3. Tests Required
+- 平台能力位断言(如 `capabilities_match_implemented_runtime_features`);
+- `plan_repairs` 的修复/跳过分支;关闭自动修复时 watcher 事件不产生写操作。

@@ -17,6 +17,9 @@ pub struct Config {
     pub auto_repair: bool,
     #[serde(default)]
     pub autostart: bool,
+    /// 最近一次成功应用的预设名;启动/登录后据此恢复触控修复目标。
+    #[serde(default)]
+    pub last_preset: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -28,6 +31,7 @@ impl Default for Config {
         Self {
             auto_repair: true,
             autostart: false,
+            last_preset: None,
         }
     }
 }
@@ -153,11 +157,13 @@ mod tests {
         let config = Config {
             auto_repair: false,
             autostart: true,
+            last_preset: Some("工作".to_string()),
         };
         store.save_config(&config).expect("save");
         let loaded = store.load_config().expect("load");
         assert!(!loaded.auto_repair);
         assert!(loaded.autostart);
+        assert_eq!(loaded.last_preset.as_deref(), Some("工作"));
         let _ = fs::remove_dir_all(dir);
     }
 

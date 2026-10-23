@@ -619,31 +619,22 @@ fn delete_digimon_binding(iface: &str) -> Result<bool> {
         let value_name =
             existing_digimon_value_name(iface).unwrap_or_else(|| digimon_value_name(iface));
         let name_w = wide(&value_name);
-        let mut check_kind = REG_VALUE_TYPE(0);
-        let mut data = [0u8; 16];
-        let mut data_len = data.len() as u32;
-        let exists = RegQueryValueExW(
-            hkey,
-            PCWSTR(name_w.as_ptr()),
-            None,
-            Some(&mut check_kind),
-            Some(data.as_mut_ptr()),
-            Some(&mut data_len),
-        ) == ERROR_SUCCESS;
-        if !exists {
-            let _ = RegCloseKey(hkey);
-            log::info!("该触控设备本就没有绑定值,无需解绑");
-            return Ok(false);
-        }
+        // 直接删除并据返回值判断,避免「先查询存在性」在小缓冲/长 REG_SZ 上误判。
         let status = RegDeleteValueW(hkey, PCWSTR(name_w.as_ptr()));
         let _ = RegCloseKey(hkey);
-        if status != ERROR_SUCCESS {
-            return Err(CoreError::Platform(format!(
-                "删除触控绑定值失败: {status:?}"
-            )));
+        match status {
+            ERROR_SUCCESS => {
+                log::info!("已删除触控绑定值 {value_name}");
+                Ok(true)
+            }
+            windows::Win32::Foundation::ERROR_FILE_NOT_FOUND => {
+                log::info!("该触控设备本就没有绑定值,无需解绑");
+                Ok(false)
+            }
+            other => Err(CoreError::Platform(format!(
+                "删除触控绑定值失败: {other:?}"
+            ))),
         }
-        log::info!("已删除触控绑定值 {value_name}");
-        Ok(true)
     }
 }
 
@@ -1264,13 +1255,14 @@ impl Platform for WindowsPlatform {
         // 自动修复流程本身在 M7 落地;能力位表示平台具备"校验并重放绑定"的手段
         // (写注册表 + 重启 HID + 重新枚举验证)。
         capabilities.touch_auto_repair = Access::ReadWrite;
-        // 热键/自启在 M2c 落地,在此之前不谎报能力,
-        // UI 据 Access 禁用对应控件(禁止"看似可点但必然失败")。
-        capabilities.hotkeys = Access::Unsupported;
-        capabilities.autostart = Access::Unsupported;
+        // 热键在 M8 落地(固定默认组合);自启在 M2c 落地(schtasks 计划任务)。
+        capabilities.hotkeys = Access::ReadWrite;
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "写入触控绑定需要管理员权限".to_string(),
             "绑定/解绑会重启 HID 设备,约 1.5 秒内触控不可用".to_string(),
+            "全局热键为固定默认值,暂不支持自定义".to_string(),
+            "开机自启通过计划任务注册,创建时需要管理员权限".to_string(),
         ];
         capabilities
     }
@@ -1919,5 +1911,17 @@ mod tests {
             Some("\\\\.\\DISPLAY1")
         );
         assert_eq!(merged[0].digimon_value, None);
+    }
+
+    #[test]
+    fn capabilities_match_implemented_runtime_features() {
+        let capabilities = WindowsPlatform.capabilities();
+        assert_eq!(capabilities.displays, Access::ReadWrite);
+        assert_eq!(capabilities.touch_binding, Access::ReadWrite);
+        assert_eq!(capabilities.touch_auto_repair, Access::ReadWrite);
+        // 热键(M8)与自启(M2c)已在 Windows 落地,能力位必须如实上报。
+        assert_eq!(capabilities.hotkeys, Access::ReadWrite);
+        assert_eq!(capabilities.autostart, Access::ReadWrite);
+        assert_eq!(capabilities.primary, Access::ReadWrite);
     }
 }

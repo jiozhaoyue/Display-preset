@@ -9,6 +9,7 @@
 - **Sway**：没有主屏写入语义，`primary` 只读。
 - **Hyprland**：`input:touchdevice:output` 是全局设置，多触控设备会互相覆盖；没有 primary 概念。
 - **Windows**：写 Digimon 注册表需要管理员权限；绑定/解绑会重启 HID 设备，约 1–2 秒触控不可用。
+- **Windows 主屏/布局副作用**：切换主屏或应用排列会通过全局 `ChangeDisplaySettingsEx` 生效，可能唤醒此前被禁用的已连接显示器（如笔记本内屏），并让其它屏回落到注册表刷新率。display-rig 暂无“启用/禁用显示器”的 CLI/UI 入口，需要用户在系统显示设置中禁用或重新设定模式。2026-10-23 真机验收已复现并用 CCD 恢复。
 
 ## 功能
 
@@ -19,6 +20,7 @@
 - **托盘**：Slint `SystemTrayIcon` 在某些 Linux 桌面（尤其 GNOME 无 AppIndicator 扩展）可能不可见；主窗口仍可用。
 - **文件对话框**：Linux 依赖 xdg-desktop-portal；没有 portal 时导入/导出会失败。
 - **中文 IME**：尚未在真实桌面逐项验证 Slint 输入框的中文输入。
+- **设置页控件未按能力矩阵禁用**：macOS / mock 后端下“开机自启”等复选框仍可点击，操作时返回“不支持”；v1 发布平台（Windows/Linux）的能力均为可写，不受影响。能力摘要文本已如实展示。
 
 ## 测试
 

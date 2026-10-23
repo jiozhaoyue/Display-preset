@@ -84,6 +84,8 @@ impl Platform for HyprlandPlatform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
+        // XDG autostart 与桌面无关，Linux 后端统一可写。
+        capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "Hyprland 没有 primary 概念，主屏项只读".to_string(),
             "Hyprland 的触控 output 是全局设置，多触控设备时受限".to_string(),

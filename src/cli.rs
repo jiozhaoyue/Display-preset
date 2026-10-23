@@ -388,6 +388,10 @@ fn preset(rest: &[&str], json: bool) -> Result<()> {
                 .find(|candidate| candidate.name == name)
                 .ok_or_else(|| CoreError::NotFound(format!("预设 {name}")))?;
             app::apply_preset_on(platform().as_ref(), &preset)?;
+            // 记录最近应用的预设,供 GUI 下次启动/登录重放触控绑定。
+            let mut config = store.load_config().map_err(CoreError::Invalid)?;
+            config.last_preset = Some(preset.name.clone());
+            store.save_config(&config).map_err(CoreError::Invalid)?;
             ok(json, &format!("已应用预设「{name}」"));
             Ok(())
         }

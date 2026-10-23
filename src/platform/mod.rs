@@ -53,8 +53,9 @@ pub fn spawn_show_listener(_on_show: impl Fn() + Send + 'static) {}
 
 /// Returns the backend for the current OS and session.
 ///
-/// Windows: CCD/GDI + Digimon. Linux: X11 (M3); Wayland returns an explicit
-/// unsupported backend until M4–M6 land the compositor-specific implementations.
+/// Windows: CCD/GDI + Digimon. Linux: X11 via xrandr/xinput; Wayland dispatches
+/// to the KDE / GNOME / Sway / Hyprland backends, and unknown desktops get an
+/// explicit unsupported backend.
 pub fn platform() -> Box<dyn Platform> {
     #[cfg(target_os = "windows")]
     {
