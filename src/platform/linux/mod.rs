@@ -3,9 +3,12 @@
 //! `parse` 不依赖 FFI/子进程,可在所有平台单测;`x11` 只经 `run_command`
 //! 调用 `xrandr` / `xinput`,不链接任何 X11 库。
 
+pub mod gnome_parse;
 pub mod kde_parse;
 pub mod parse;
 
+#[cfg(target_os = "linux")]
+pub mod gnome;
 #[cfg(target_os = "linux")]
 pub mod kde;
 #[cfg(target_os = "linux")]
@@ -36,9 +39,7 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
         if desktop.contains("KDE") {
             Box::new(kde::KdePlatform::new())
         } else if desktop.contains("GNOME") {
-            Box::new(unsupported::UnsupportedPlatform::new(
-                "GNOME Wayland 后端将在 M5 落地。",
-            ))
+            Box::new(gnome::GnomePlatform::new())
         } else if desktop.contains("SWAY") || desktop.contains("HYPRLAND") {
             Box::new(unsupported::UnsupportedPlatform::new(
                 "wlroots (Sway/Hyprland) 后端将在 M6 落地。",

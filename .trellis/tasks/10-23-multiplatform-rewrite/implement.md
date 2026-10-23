@@ -136,12 +136,13 @@ cargo run -- --capabilities --json
 
 ## M5 GNOME Wayland
 
-- [ ] `platform/linux/gnome.rs`：Mutter `DisplayConfig.GetCurrentState` / `ApplyMonitorsConfig`
-- [ ] serial 过期重读并重试一次
-- [ ] GSettings 触控映射（可重定位 schema）
-- [ ] 从 `/proc/bus/input/devices` / udev 读取 vendor/product
-- [ ] D-Bus 调用封装与超时
-- [ ] GNOME Wayland 真机冒烟
+- [x] `platform/linux/gnome.rs`：Mutter `DisplayConfig.GetCurrentState` / `ApplyMonitorsConfig`
+- [x] serial 过期重读并重试一次
+- [x] GSettings 触控映射（可重定位 schema）
+- [x] 从 `/proc/bus/input/devices` 读取 vendor/product
+- [x] D-Bus 调用封装与超时
+- [ ] GNOME Wayland 真机冒烟（需要物理 GNOME Wayland 桌面）
+- [x] Linux 编译/测试（WSL：41 unit + 1 integration）
 
 **验证**
 
