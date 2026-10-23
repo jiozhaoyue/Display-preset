@@ -6,6 +6,7 @@
 use crossbeam_channel::Sender;
 
 use crate::app::Command;
+#[cfg(target_os = "windows")]
 use crate::core::model::Rotation;
 
 #[cfg(target_os = "windows")]
