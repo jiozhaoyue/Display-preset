@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Display Rig
+GenericName=Display presets and touch binding
+Comment=Save and apply display layouts and bind touch devices to displays
+Comment[zh_CN]=保存/应用显示布局，并把触控设备绑定到指定显示器
+Exec=display-rig
+Icon=display-rig
+Categories=Utility;System;Settings;
+Terminal=false
+Keywords=display;monitor;rotation;preset;touch;touchscreen;

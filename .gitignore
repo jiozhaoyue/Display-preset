@@ -1,4 +1,5 @@
 /target
+/dist/
 /touchbind/
 /TouchBind-TV.ps1
 /TouchTV-Binding.json
