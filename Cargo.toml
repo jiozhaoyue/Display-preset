@@ -26,7 +26,7 @@ log = "0.4"
 env_logger = "0.11"
 thiserror = "2"
 crossbeam-channel = "0.5"
-# Linux 上只走 xdg-desktop-portal 文件对话框,避开 GTK3 与 rfd 自带的 Wayland 客户端栈。
+# Linux 上只走 xdg-desktop-portal 文件对话框,不引入 rfd 自带的 Wayland 客户端栈(rfd 0.17 default 本就不含 GTK3)。
 rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [build-dependencies]

@@ -12,7 +12,7 @@
 | Linux x86_64 AppImage | ≤ 8 MB | 11,364,856 B（11.4 MB） | 待 CI 重打包实测 | 预估约 6 MB，待 CI 确认 |
 | 空闲内存（主窗口 + 托盘，Windows 工作集） | ≤ 40 MB | 未实测 | 待用户实测（流程见下） | 待实测 |
 
-Linux ELF 原始体积：优化前 25,845,496 B → 优化后 **13,402,224 B**（-48.1%）；
+Linux ELF 原始体积：优化前 25,848,824 B（与 `dist/` 归档产物一致）→ 优化后 **13,402,224 B**（-48.2%）；
 AppImage 为 squashfs 压缩，按旧比例（11.36/25.85 ≈ 0.44）预估 ≈ 5.9 MB，预算达标，
 **以 CI 重打包实测为准**（AppImage 重打包不在本机执行，交由 CI 完成）。
 
@@ -21,9 +21,11 @@ AppImage 为 squashfs 压缩，按旧比例（11.36/25.85 ≈ 0.44）预估 ≈ 
 | 产物 | 优化前（B） | 优化后（B） | 变化 |
 |---|---|---|---|
 | Windows x64 release exe | 17,099,776 | 9,237,504 | -46.0% |
-| Linux x86_64 ELF（WSL 构建） | 25,845,496 | 13,402,224 | -48.1% |
-| 依赖图规模（Windows `cargo tree` 包数） | 679 | 658 | -21 |
-| 依赖图规模（Linux `cargo tree` 包数） | 1050 | 1011 | -39 |
+| Linux x86_64 ELF（WSL 构建） | 25,848,824 | 13,402,224 | -48.2% |
+| 依赖图规模（Windows `cargo tree` 行数） | 679 | 658 | -21 |
+| 依赖图规模（Linux `cargo tree` 行数） | 1050 | 1011 | -39 |
+
+> `cargo tree` 行数为依赖节点出现次数（含重复出现），Windows 去重后实际 355 包；仅用于相对比较。
 
 ## 优化手段
 
@@ -41,8 +43,8 @@ AppImage 为 squashfs 压缩，按旧比例（11.36/25.85 ≈ 0.44）预估 ≈ 
    - `accessibility` 保留，未裁剪。
    - Slint default 还隐含 `renderer-software`（CPU 渲染回退），显式列表后不再引入，见下 A/B。
 3. **`rfd` 后端**：`default-features = false, features = ["xdg-portal"]`。
-   Linux 侧避开 GTK3 与 rfd 自带的 Wayland 客户端栈，文件对话框统一走 xdg-desktop-portal；
-   Windows 的 rfd 为原生实现，不受影响。rfd 子依赖图仅剩
+   rfd 0.17 的 default 本就不含 GTK3；此改动的实际收益是去掉 rfd 自带的 Wayland 客户端栈，
+   文件对话框统一走 xdg-desktop-portal；Windows 的 rfd 为原生实现，不受影响。rfd 子依赖图仅剩
    `libc / log / percent-encoding / pollster / raw-window-handle`。
 
 ## 渲染器 A/B 实测（femtovg vs software）
@@ -63,8 +65,8 @@ software 渲染数据仅留作记录；若未来需要无 GPU 环境（linuxkms 
 
 ## 依赖图复核
 
-- `cargo tree`（Windows 658 包 / Linux 1011 包）中 0 命中
-  `webview / wry / tauri / electron / webkit / gtk`：无 Web 运行时依赖，无 GTK3。
+- `cargo tree`（Windows 658 行 / Linux 1011 行）中 0 命中
+  `webview / wry / tauri / electron / webkit / gtk`：无 Web 运行时依赖，依赖图中无 GTK3。
 - X11（x11rb）与 Wayland（wayland-client，经 winit）能力在 Linux 图中确认存在。
 - `panic = "abort"` 生效于 release 产物；dev/test profile 不受影响。
 
@@ -85,7 +87,7 @@ software 渲染数据仅留作记录；若未来需要无 GPU 环境（linuxkms 
 
 - [ ] **AppImage 重打包实测**：CI 用新产物跑 `packaging/linux/appimage.sh`，确认 ≤ 8 MB 并冒烟 `--version`。
 - [ ] **rfd xdg-portal 文件对话框**：在 Linux 真机（X11 与 Wayland 各一次）验证预设「导入/导出」
-  对话框能正常打开、选择文件并返回（portal 路径替代了 GTK3 实现，需确认桌面端 portal 服务表现）。
+  对话框能正常打开、选择文件并返回（portal 路径替代了 rfd 默认的 Wayland 客户端实现，需确认桌面端 portal 服务表现）。
 - [ ] **空闲内存实测**：按上文流程由用户执行并回填表格。
 - [ ] **GUI 视觉冒烟**：`opt-level="z"` 下启动主窗口确认外观与交互正常（页签、画布拖拽、15 秒确认弹窗、托盘）。
 - [ ] 中文 IME 人工验证（M8 遗留，与本里程碑无关，一并列出防遗漏）。
