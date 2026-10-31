@@ -9,7 +9,7 @@ build = "build.rs"
 [dependencies]
 # 特性裁剪(R15 资源预算,见 docs/footprint.md):关掉 default 后按需显式开启。
 # backend-winit 自带 x11 + wayland 两套窗口能力;system-tray 支撑托盘 SystemTrayIcon;
-# accessibility 为无障碍能力,必须保留;不启用 renderer-software(用 femtovg GPU 渲染)。
+# accessibility 为无障碍能力,必须保留;渲染器 A/B 实测 femtovg 比 software 更小,故保留 femtovg。
 # compat-1-18 是 slint 1.18 强制的前向兼容开关(空特性,不拉依赖)。
 slint = { version = "1.18", default-features = false, features = [
     "std",
@@ -53,10 +53,11 @@ windows = { version = "0.62", features = [
 winresource = "0.1"
 
 # 体积优先的发布配置(R15 资源预算,见 docs/footprint.md):
-# opt-level="s" 换取最小代码体积;lto="fat" + codegen-units=1 最大化跨 crate 优化;
+# opt-level="z" 比 "s" 更激进地压代码体积(design §10.5 预留的 A/B 项,实测更小);
+# lto="fat" + codegen-units=1 最大化跨 crate 优化;
 # panic="abort" 去掉 unwind 表(代码不依赖 catch_unwind);strip="symbols" 去符号表。
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
