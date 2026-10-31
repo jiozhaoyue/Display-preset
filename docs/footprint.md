@@ -2,19 +2,22 @@
 
 > R15 资源预算的实测记录（M12 轻量化里程碑）。优化前基线为 2026-10-23 产物，
 > 优化后为 2026-10-31 产物。测量环境：Windows 11 x64（cargo 1.98.0，MSVC）；
-> Linux x86_64 ELF 在 WSL（Ubuntu，cargo 1.99.1）构建，AppImage 由 CI 重打包。
+> Linux x86_64 ELF 在 WSL（Ubuntu，cargo 1.99.1）构建；AppImage 于 2026-10-31 在同一 WSL
+> 环境本机重打包实测（CI 用同一脚本重打包归档，待推送后复核）。
 
 ## 预算与结论
 
 | 产物 | 预算 | 优化前 | 优化后 | 结论 |
 |---|---|---|---|---|
 | Windows x64 release exe | ≤ 10 MB | 17,099,776 B（17.1 MB） | **9,237,504 B（9.24 MB）** | 达标（余量约 0.76 MB） |
-| Linux x86_64 AppImage | ≤ 8 MB | 11,364,856 B（11.4 MB） | 待 CI 重打包实测 | 预估约 6 MB，待 CI 确认 |
+| Linux x86_64 AppImage | ≤ 8 MB | 11,364,856 B（11.4 MB） | **7,395,832 B（7.40 MB）** | 达标（余量约 0.60 MB），2026-10-31 WSL 本机实测 |
 | 空闲内存（主窗口 + 托盘，Windows 工作集） | ≤ 40 MB | 未实测 | 待用户实测（流程见下） | 待实测 |
 
 Linux ELF 原始体积：优化前 25,848,824 B（与 `dist/` 归档产物一致）→ 优化后 **13,402,224 B**（-48.2%）；
-AppImage 为 squashfs 压缩，按旧比例（11.36/25.85 ≈ 0.44）预估 ≈ 5.9 MB，预算达标，
-**以 CI 重打包实测为准**（AppImage 重打包不在本机执行，交由 CI 完成）。
+AppImage（squashfs/zstd）2026-10-31 在 WSL 本机（Ubuntu，cargo 1.99.1）用
+`packaging/linux/appimage.sh` 对当前源码重打包实测：**7,395,832 B（7.40 MB）**，
+较优化前 -34.9%，预算 ≤ 8 MB 达标（余量约 0.60 MB）；同产物 `--version` 冒烟通过（exit 0）。
+CI 用同一脚本重打包归档待推送后复核（复测表中的 ELF 13,409,264 B 与本次重打包产物一致）。
 
 ## macOS 引导回归复测（2026-10-31，子任务 macos-bootstrap）
 
@@ -100,7 +103,8 @@ software 渲染数据仅留作记录；若未来需要无 GPU 环境（linuxkms 
 
 ## 待真机 / CI 复核项
 
-- [ ] **AppImage 重打包实测**：CI 用新产物跑 `packaging/linux/appimage.sh`，确认 ≤ 8 MB 并冒烟 `--version`。
+- [ ] **AppImage CI 归档复核**：本机已于 2026-10-31 重打包实测（7,395,832 B ≤ 8 MB，`--version` 冒烟 exit 0，
+  见上文）；CI 用同一脚本对新产物重打包归档，待推送后核对体积与冒烟结果。
 - [ ] **rfd xdg-portal 文件对话框**：在 Linux 真机（X11 与 Wayland 各一次）验证预设「导入/导出」
   对话框能正常打开、选择文件并返回（portal 路径替代了 rfd 默认的 Wayland 客户端实现，需确认桌面端 portal 服务表现）。
 - [ ] **空闲内存实测**：按上文流程由用户执行并回填表格。

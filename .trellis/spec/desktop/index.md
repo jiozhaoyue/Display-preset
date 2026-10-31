@@ -15,6 +15,7 @@
 - 给 `Settings` 加字段 → `#[serde(default)]` + normalize 兜底 + 兼容测试(store.rs 契约)。
 - 加 `Command` → 枚举 + dispatch + 入口 + 菜单 id 编码三处闭环(state.rs 契约)。
 - 落地平台功能 → 同步 `Platform::capabilities()` 能力位,不留占位 `Unsupported`;自动修复走 `RepairAuto` 并受 `config.auto_repair` 门控。
+- 加平台分支/交叉编译 → 生产路由禁止回退 MockPlatform,未知平台走 `UnsupportedPlatform`(app-contracts.md Scenario 5);build.rs 双层门控。
 - 动 Windows FFI → 只进 platform/windows.rs,先读 display-apis.md 的红线(set_mode 不得丢旋转、DPI 读法、缩放 FFI 结构)。
 - 输出显示器标识 → 友好名为主,gdi 次要。
 - 动 Cargo profile / Slint / rfd 特性 → 先读 footprint.md 契约;体积数字变更统一记 `docs/footprint.md`,预算未达标如实报告。

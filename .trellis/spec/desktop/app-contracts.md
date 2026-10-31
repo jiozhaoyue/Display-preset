@@ -78,3 +78,31 @@ pub fn set_hotkeys(Vec<HotkeyBinding>); // 任意线程调用:暂存表 + PostMe
 ### 3. Tests Required
 - 平台能力位断言(如 `capabilities_match_implemented_runtime_features`);
 - `plan_repairs` 的修复/跳过分支;关闭自动修复时 watcher 事件不产生写操作。
+
+## Scenario 5:平台路由与不支持平台降级(Display Rig)
+
+### 1. Scope / Trigger
+- Trigger:新增平台分支(`platform/mod.rs` 的 `platform()` 路由)、交叉编译目标、
+  或改动 build.rs 门控时。
+
+### 2. Signatures / Contracts
+- 生产路由只有三路:Windows → `WindowsPlatform`;Linux → `linux::detect()`(含未识别会话
+  → `UnsupportedPlatform::with_xdg_autostart()`);**其余(如 macOS)→ `UnsupportedPlatform::new`**。
+- **禁止回退 `MockPlatform`**:mock 的假显示器/假触控会以"真实能力"呈现,违反 R2「不得假功能」。
+  mock 仅允许出现在 `#[cfg(test)]` 与 `platform/mock.rs`。
+- `UnsupportedPlatform`:默认全部能力 `Unsupported`,`list_*`/写操作返回 `CoreError::Unsupported`
+  → 退出码 3;`is_elevated()` 返回 true(防止不支持平台误入提权重启分支);
+  特例用显式 opt-in 构造器(如 `with_xdg_autostart()`),不用 bool 参数散落调用点。
+- `build.rs` 门控:平台专属构建步骤必须「宿主 cfg(外层,因 build-dep 按宿主过滤)+ 
+  `CARGO_CFG_TARGET_OS`(内层,防交叉目标误跑)」双层判断;只用宿主 cfg 会在交叉编译时误触发。
+- UI 侧:复选框/按钮的可用性由 `capabilities().<字段>.can_write()` 驱动,不支持项禁用并说明,
+  禁止"看似可点但必然失败"。
+
+### 3. Wrong vs Correct
+**Wrong**:未知平台回退 `MockPlatform::default()`;build.rs 只写 `#[cfg(target_os = "windows")]`。
+**Correct**:未知平台 → `UnsupportedPlatform`;build.rs 外层宿主 cfg + 内层 `CARGO_CFG_TARGET_OS`。
+
+### 4. Tests Required
+- 矩阵全 `Unsupported` 断言、Linux xdg 变体 autostart 可写断言、读写错误 → 退出码 3
+  (见 `src/platform/unsupported.rs` 单测);
+- `cargo check --target <新平台目标>` 作为门控回归(如 aarch64-apple-darwin,无需 SDK)。
