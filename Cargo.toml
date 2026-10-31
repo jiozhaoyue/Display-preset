@@ -7,7 +7,18 @@ description = "Display presets and touch binding for Windows and Linux"
 build = "build.rs"
 
 [dependencies]
-slint = "1.18"
+# 特性裁剪(R15 资源预算,见 docs/footprint.md):关掉 default 后按需显式开启。
+# backend-winit 自带 x11 + wayland 两套窗口能力;system-tray 支撑托盘 SystemTrayIcon;
+# accessibility 为无障碍能力,必须保留;不启用 renderer-software(用 femtovg GPU 渲染)。
+# compat-1-18 是 slint 1.18 强制的前向兼容开关(空特性,不拉依赖)。
+slint = { version = "1.18", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "accessibility",
+    "system-tray",
+    "compat-1-18",
+] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "6"
@@ -15,7 +26,8 @@ log = "0.4"
 env_logger = "0.11"
 thiserror = "2"
 crossbeam-channel = "0.5"
-rfd = "0.17"
+# Linux 上只走 xdg-desktop-portal 文件对话框,避开 GTK3 与 rfd 自带的 Wayland 客户端栈。
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }
 
 [build-dependencies]
 slint-build = "1.18"
