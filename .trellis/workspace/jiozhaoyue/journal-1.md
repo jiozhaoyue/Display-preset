@@ -115,3 +115,29 @@
 - 如需发布：建立远程仓、推送、打 tag、CI 产物归档。
 
 ---
+
+
+## Session 5: M12 轻量化落地与 macOS v1.1 子任务立项
+<!-- trellis-session: v=2 fp=f1d5ca1f342881b3 -->
+
+**Date**: 2026-10-31
+**Task**: M12 轻量化落地与 macOS v1.1 子任务立项
+**Branch**: `main`
+
+### Summary
+
+用户确认两项决策:macOS v1.1 走『编译通过+只读』子任务;轻量化立即执行并定量化预算(R15:exe≤10MB/AppImage≤8MB/空闲RSS≤40MB)。PRD/design/implement 同步范围变更,新增子任务 10-31-macos-bootstrap(PRD-only,planning)。M12 由 trellis-implement 落地:profile 调优(z/fat LTO/codegen-units=1/panic=abort)+Slint/rfd 特性裁剪,exe 17,099,776→9,237,504 B(-46%),WSL ELF 25,848,824→13,402,224 B(-48%);A/B 实测 renderer-software 反而更大,保留 femtovg,无需软件渲染视觉确认。trellis-check 独立复现体积/测试/依赖图结论,5 项 Low 文档口径问题已修正。规格沉淀 desktop/footprint.md(profile 与特性契约、A/B 记录、验证命令)。双侧 fmt/clippy/test 全绿,CLI 冒烟通过,无 Web 依赖。遗留:AppImage CI 重打包实测、rfd portal 真机对话框复核、用户空闲内存实测、opt-level=z GUI 视觉冒烟、M11 真机矩阵与 M8 IME。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4096947` | perf(build): tune release profile for smaller binaries |
+| `0047152` | chore(deps): trim slint and rfd feature sets |
+| `63df5ec` | perf(build): keep femtovg renderer, drop opt-level to z and record footprint |
+| `51299ef` | docs(task): scope macOS bootstrap child and R15 footprint budget |
+| `c1401f6` | docs(spec): add footprint contract and align numbers with check findings |
+
+### Status
+
+[OK] **Completed**
