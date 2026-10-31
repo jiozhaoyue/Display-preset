@@ -40,7 +40,12 @@ windows = { version = "0.62", features = [
 [target.'cfg(target_os = "windows")'.build-dependencies]
 winresource = "0.1"
 
+# 体积优先的发布配置(R15 资源预算,见 docs/footprint.md):
+# opt-level="s" 换取最小代码体积;lto="fat" + codegen-units=1 最大化跨 crate 优化;
+# panic="abort" 去掉 unwind 表(代码不依赖 catch_unwind);strip="symbols" 去符号表。
 [profile.release]
-opt-level = 2
-strip = true
-lto = "thin"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
