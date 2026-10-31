@@ -1,9 +1,30 @@
 # 已知限制
 
+## macOS（v1.1 引导，2026-10-31）
+
+决策结论：v1.1 只落地「编译通过 + 只读如实降级」，完整 macOS 显示管理（CoreGraphics 集成）留待后续决策。
+
+**能做什么**：
+
+- `cargo build --release` 与 `cargo test` 可编译可测；CI `macos-latest` 门执行 fmt/clippy/test/build + CLI 冒烟。
+- CLI：`--version`、`--capabilities [--json]` 如实输出能力矩阵（全部 `Unsupported`，附说明 note）。
+- UI 可启动、不 panic：能力摘要与各面板按能力矩阵禁用（含设置页的"开机自启 / 自动修复"复选框）；托盘（Slint `SystemTrayIcon` 原生支持 macOS）与预设导入/导出文件对话框（rfd 原生 `NSOpenPanel`/`NSSavePanel`）可用。
+- 单实例、全局热键、开机自启：如实 `Unsupported`，操作返回结构化错误（退出码 3），不 panic、不假成功。
+
+**不能做什么**：
+
+- 显示器枚举与全部显示写操作（模式/旋转/缩放/主屏/排列的读与写）——CoreGraphics 集成留待后续决策；`--list` / `--modes` / `--touch-list` 返回退出码 3。
+- 触控设备枚举与绑定：macOS 没有公开的「触摸设备 → 指定显示器」绑定 API；外接触摸屏通常只落在主屏。
+- 单实例互斥与"唤起已运行实例"：多开会开两个窗口；全局热键不可用。
+
+**未验证项**：
+
+- 无 macOS 真机。CI runner 只做编译级验证与 CLI 冒烟（`--version` / `--capabilities --json`）；GUI 启动、托盘图标、文件对话框、暗色外观等真机表现待用户在 macOS 上确认。
+- 交叉编译冒烟：本地仅完成 `aarch64-apple-darwin` 的 `cargo check`（见 `docs/footprint.md` 记录），未做真机链接/运行。
+
 ## 平台
 
 - **Wayland 无统一显示 API**：KDE / GNOME / wlroots 各自实现；其他 Wayland 桌面只能只读或明确不支持。
-- **macOS 不在 v1 范围**：没有公开的「触摸设备 → 指定显示器」绑定 API；外接触摸屏通常只落在主屏。
 - **GNOME Wayland**：触控映射依赖 GSettings 与显示器 EDID 三元组；vendor/product/serial 缺失时无法绑定。
 - **KDE Wayland**：KWin 注销后会重置 `InputDevice.outputName`；应用靠拓扑变化监听重新应用，不保证在注销前最后一刻生效。
 - **Sway**：没有主屏写入语义，`primary` 只读。
@@ -20,7 +41,6 @@
 - **托盘**：Slint `SystemTrayIcon` 在某些 Linux 桌面（尤其 GNOME 无 AppIndicator 扩展）可能不可见；主窗口仍可用。
 - **文件对话框**：Linux 依赖 xdg-desktop-portal；没有 portal 时导入/导出会失败。
 - **中文 IME**：尚未在真实桌面逐项验证 Slint 输入框的中文输入。
-- **设置页控件未按能力矩阵禁用**：macOS / mock 后端下“开机自启”等复选框仍可点击，操作时返回“不支持”；v1 发布平台（Windows/Linux）的能力均为可写，不受影响。能力摘要文本已如实展示。
 
 ## 测试
 
@@ -28,6 +48,7 @@
 - WSLg 的 X11 只有一个虚拟 X server，不等价于真实多屏/触控 X11 环境。
 - AppImage 已在本机构建并通过 `--version` 冒烟；尚未在真实 Linux 桌面启动 GUI。CI 目前只构建 tar.gz。
 - Windows 安装包脚本已提供；本地未安装 `iscc`，由 CI 安装 Inno Setup 后构建。
+- macOS 无真机：`UnsupportedPlatform` 的能力矩阵与退出码语义已由单元测试钉住；macOS 真机/CI runner 冒烟待推送后执行。
 
 ## 验收状态
 

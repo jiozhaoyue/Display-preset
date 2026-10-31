@@ -55,6 +55,8 @@ display-rig --import <file>
 - GNOME Wayland：Mutter `DisplayConfig` + GSettings touchscreen schema。
 - Sway / Hyprland：`swaymsg` / `hyprctl`；Hyprland 的触控 output 是全局设置。
 - 其他 Wayland 桌面：只读或不支持，`--capabilities` 会给出说明。
+- macOS：v1.1 只读引导；`--version` / `--capabilities [--json]` 如实输出能力矩阵（全部
+  `Unsupported`），`--list` / `--modes` / `--touch-list` 与全部写操作返回退出码 3，不崩溃。
 
 ## 预设
 

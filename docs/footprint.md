@@ -16,6 +16,21 @@ Linux ELF 原始体积：优化前 25,848,824 B（与 `dist/` 归档产物一致
 AppImage 为 squashfs 压缩，按旧比例（11.36/25.85 ≈ 0.44）预估 ≈ 5.9 MB，预算达标，
 **以 CI 重打包实测为准**（AppImage 重打包不在本机执行，交由 CI 完成）。
 
+## macOS 引导回归复测（2026-10-31，子任务 macos-bootstrap）
+
+门控改动（共享 `platform/unsupported.rs`、build.rs 双层门控、设置页能力门控）之后的复测：
+
+| 产物 | M12 定稿 | 本次复测 | 变化 |
+|---|---|---|---|
+| Windows x64 release exe | 9,237,504 B | **9,242,112 B（9.24 MB）** | +4,608 B（+0.05%），预算 ≤ 10 MB 仍达标 |
+| Linux x86_64 ELF（WSL） | 13,402,224 B | **13,409,264 B** | +7,040 B（+0.05%），AppImage 预算口径不受影响 |
+
+- 依赖图复核：`cargo tree` 0 命中 `webview / wry / tauri / electron / webkit / gtk`；
+  Cargo.toml 无新增依赖，macOS 无 target 专属依赖（Windows 专属 `windows` / `winresource` 维持 target 门控）。
+- 交叉编译冒烟：Windows 宿主 `cargo check --target aarch64-apple-darwin` 通过，无需 macOS SDK；
+  build.rs 改为「宿主 cfg + CARGO_CFG_TARGET_OS」双层门控后，交叉检查时 winresource 的 windres 误告警消除。
+- macOS 产物暂无 R15 预算口径（R5 只约束 Windows/Linux 不退化）；未签名 macOS tar.gz 体积由 CI 首跑记录。
+
 ## 优化前 / 优化后对比表
 
 | 产物 | 优化前（B） | 优化后（B） | 变化 |

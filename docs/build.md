@@ -13,6 +13,9 @@ sudo apt-get install -y build-essential pkg-config \
   libgl1-mesa-dev libwayland-dev
 ```
 
+- macOS：Xcode Command Line Tools（`xcode-select --install`），无额外系统依赖。
+  v1.1 为只读引导：可编译、可启动、能力矩阵如实；显示/触控功能见 `docs/known-limitations.md`。
+
 ## 构建
 
 ```bash
@@ -23,6 +26,7 @@ cargo build --release
 
 - Windows：`target/release/display-rig.exe`
 - Linux：`target/release/display-rig`
+- macOS（aarch64，CI 产物）：`target/release/display-rig`
 
 ## 打包
 
@@ -46,15 +50,23 @@ bash packaging/linux/appimage.sh 0.1.0
 
 生成 `dist/DisplayRig-v0.1.0-linux-x86_64.tar.gz`（可选 `.AppImage`）。
 
+### macOS
+
+无本地打包脚本。CI `macos-latest`（aarch64）构建后打包**未签名**的便携
+`dist/DisplayRig-macos-aarch64.tar.gz` 并上传为 artifact；**不做 dmg、codesign
+或公证**（没有开发者账号与签名基础设施，签名应用反而会增加分发门槛）。下载后
+首次运行需在系统设置中放行 Gatekeeper（`xattr -d com.apple.quarantine` 或右键打开）。
+
 ### CI
 
-`.github/workflows/ci.yml` 在 Windows + Ubuntu 上执行：
+`.github/workflows/ci.yml` 在 Windows + Ubuntu + macOS 上执行：
 
 - `cargo fmt --all -- --check`
 - `cargo clippy --all-targets -- -D warnings`
 - `cargo test --all`
 - `cargo build --release`
-- 上传 Windows zip / Linux tar.gz
+- 上传 Windows zip / Linux tar.gz / macOS（未签名 aarch64）tar.gz
+- macOS job 额外执行只读 CLI 冒烟：`--version`、`--capabilities --json`
 
 ## 平台能力矩阵
 
@@ -67,7 +79,7 @@ bash packaging/linux/appimage.sh 0.1.0
 | Sway | 全量 | 全量（`map_to_output`） | 主屏只读 |
 | Hyprland | 全量 | 全局（`input:touchdevice:output`） | 无 primary 概念；多触控设备受限 |
 | 其他 Wayland 桌面 | 只读/不支持 | 不支持 | `--capabilities` 会说明 |
-| macOS | 不在 v1 | 不支持 | 无公开的触控→显示器绑定 API |
+| macOS | v1.1 只读引导：不支持（CoreGraphics 留待后续决策） | 不支持 | 能力矩阵如实；写操作返回退出码 3 |
 
 ## 已知限制
 
@@ -76,7 +88,7 @@ bash packaging/linux/appimage.sh 0.1.0
 - KDE 注销后会重置 `outputName`；应用通过拓扑变化监听重新应用。
 - Hyprland 的触控 output 是全局设置，多触控设备会互相覆盖。
 - Windows 触控绑定/解绑需要管理员权限，且会短暂重启 HID 设备。
-- 全局热键：Windows 已实现；X11 / Wayland 尚未实现。
+- 全局热键：Windows 已实现；X11 / Wayland 尚未实现；macOS 不支持。
 - 真实硬件冒烟仍需在对应桌面环境逐项执行；单元测试不替代真机验证。
 
 ## 许可证与归属
