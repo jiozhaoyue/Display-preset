@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
+- **Total Sessions**: 6
 - **Last Active**: 2026-10-31
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~143 | Active |
+| `journal-1.md` | ~169 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 6 | 2026-10-31 | macOS 引导落地与 AppImage 预算收口 | `22c1349`, `d1a8f03`, `35e869f`, `16e68ce`, `0616d2f` | `main` |
 | 5 | 2026-10-31 | M12 轻量化落地与 macOS v1.1 子任务立项 | `4096947`, `0047152`, `63df5ec`, `51299ef`, `c1401f6` | `main` |
 | 3 | 2026-09-12 | 修复 Win11 托盘图标不可见(v0.1.1) | - | `-` |
 | 2 | 2026-09-12 | TouchBind v0.2 发布:导入导出/档案/测试/重构/GitHub/打包/CI | - | `-` |

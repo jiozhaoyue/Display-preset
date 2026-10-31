@@ -141,3 +141,29 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 6: macOS 引导落地与 AppImage 预算收口
+<!-- trellis-session: v=2 fp=cebe2020919d0ea7 -->
+
+**Date**: 2026-10-31
+**Task**: macOS 引导落地与 AppImage 预算收口
+**Branch**: `main`
+
+### Summary
+
+用户决策:Windows 写操作冒烟跳过保持只读;不触碰远程/发布;归档已完成却未归档的 00-bootstrap-guidelines(2026-09-11 脚手架任务,spec 已填充)。macOS 引导子任务 10-31-macos-bootstrap 由 trellis-implement 落地:门控审计全过(build.rs 修复宿主/目标双层门控漏洞);修复 macOS 误回退 MockPlatform 的语义错误,改共享 UnsupportedPlatform(全部能力如实 Unsupported,退出码 3);UI 自启/自动修复复选框改由能力位驱动;CI 增加 macos-latest job(只读冒烟+未签名 tar.gz);aarch64-apple-darwin 交叉 check 通过。trellis-check 独立复核全过,并完成遗留实测:WSL 重打包 AppImage 7,395,832 B ≤ 8MB 预算达标(-34.9%),--version 冒烟通过顺带实证 Linux 未知会话路由;Windows exe 9,242,112 B 无退化。R15 三项预算:exe 与 AppImage 均达标,内存待用户实测。规格沉淀 app-contracts Scenario 5(平台路由禁回退 MockPlatform、build.rs 双层门控)。全库 10 commit 未推送;遗留均为硬件/推送/用户 bound:CI 真跑与 macOS runner 冒烟待推送后闭合,GNOME/KDE/Sway/Hyprland 真机矩阵、GUI 内存实测/视觉冒烟/IME、Windows 写操作冒烟(用户选择跳过)。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `22c1349` | feat(platform): bootstrap macOS with honest unsupported degradation |
+| `d1a8f03` | ci(macos): add macos-latest gate with read-only CLI smoke |
+| `35e869f` | docs(macos): record macOS limitations, build steps and footprint re-check |
+| `16e68ce` | chore(task): record macos-bootstrap context manifests and acceptance state |
+| `0616d2f` | docs(spec): record AppImage budget result and platform routing contract |
+
+### Status
+
+[OK] **Completed**
