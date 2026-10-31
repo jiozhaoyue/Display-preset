@@ -313,10 +313,14 @@ cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo
 
 > 详见子任务 `.trellis/tasks/10-31-macos-bootstrap/prd.md`；在 M12 合入后启动（共享依赖裁剪基础）。
 
-- [ ] macOS 构建门控：Windows 专属依赖全部 `cfg(target_os = "windows")`，Linux 命令后端不参与编译
-- [ ] `Platform` 实现落 `unsupported`：能力矩阵如实（只读探测尽力，写操作全 `Unsupported`）
-- [ ] CI 增加 `macos-latest`：build + test（不发布完整安装产物）
+- [x] macOS 构建门控：Windows 专属依赖全部 `cfg(target_os = "windows")`，Linux 命令后端不参与编译
+  ——2026-10-31 审计通过；`cargo check --target aarch64-apple-darwin` 通过（build.rs 补 CARGO_CFG_TARGET_OS 双层门控）。
+- [x] `Platform` 实现落 `unsupported`：能力矩阵如实（只读探测尽力，写操作全 `Unsupported`）
+  ——共享 `platform/unsupported.rs`（Linux 未识别会话与 macOS 共用）；macOS 全 `Unsupported`，CoreGraphics 集成留待后续决策；语义由单测钉住。
+- [x] CI 增加 `macos-latest`：build + test（不发布完整安装产物）
+  ——已配置（fmt/clippy/test/build + CLI 冒烟 + 未签名 aarch64 tar.gz）；绿待推送后确认。
 - [ ] `--capabilities --json` 在 macOS 输出如实能力矩阵，进程不 panic
+  ——语义已由单测钉住；runner 冒烟已列入 CI，待推送验证。
 
 **回滚点**：子任务独立 commit。
 

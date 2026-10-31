@@ -24,10 +24,14 @@
 ## Acceptance Criteria
 
 - [ ] GitHub Actions `macos-latest` 构建绿(build + test),Windows/Linux CI 不回退
+  ——job 已配置于 `.github/workflows/ci.yml`(fmt/clippy/test/build + CLI 冒烟 + 未签名 tar.gz);本地无远程仓,真跑待推送后确认。
 - [ ] macOS 产物(或 CI runner 内)`--version`、`--capabilities --json` 正常输出,能力矩阵如实,退出码符合 `docs/cli.md`
+  ——能力矩阵与退出码 3 语义已由 `platform/unsupported.rs` 单测钉住(全平台编译运行);runner 冒烟已列入 CI,待推送验证。
 - [ ] UI 在 macOS 启动不 panic,只读项与不支持项按能力矩阵呈现
-- [ ] `docs/known-limitations.md` 增补 macOS 条目(能做什么/不能做什么)
-- [ ] Windows 与 Linux 的 fmt/clippy/test 保持全绿(回归门)
+  ——UI 控件已全部按能力矩阵禁用(含设置页自启/自动修复复选框、热键提示);无 macOS 真机,启动冒烟待 CI/真机确认。
+- [x] `docs/known-limitations.md` 增补 macOS 条目(能做什么/不能做什么)
+- [x] Windows 与 Linux 的 fmt/clippy/test 保持全绿(回归门)
+  ——2026-10-31:Windows 73 unit + 4 integration 全绿;WSL Linux fmt/clippy/test 全绿(58 unit + 4 integration);`cargo check --target aarch64-apple-darwin` 通过。
 
 ## 约束
 
