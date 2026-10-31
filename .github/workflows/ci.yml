@@ -70,3 +70,38 @@ jobs:
         with:
           name: display-rig-linux
           path: dist/*.tar.gz
+
+  # macOS 引导门(v1.1,子任务 macos-bootstrap):编译 + 测试 + CLI 冒烟。
+  # 只发布未签名的便携 tar.gz(aarch64);不做 dmg / codesign / 公证,
+  # 理由见 docs/build.md 与 docs/known-limitations.md。
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --all
+      - name: Build release
+        run: cargo build --release
+      - name: CLI smoke (read-only)
+        run: |
+          ./target/release/display-rig --version
+          ./target/release/display-rig --capabilities --json
+      - name: Package portable tar.gz (unsigned)
+        run: |
+          mkdir -p dist
+          cp target/release/display-rig dist/
+          cp NOTICE LICENSE docs/build.md dist/
+          tar -czf dist/DisplayRig-macos-aarch64.tar.gz -C dist display-rig NOTICE LICENSE build.md
+          rm dist/display-rig dist/NOTICE dist/LICENSE dist/build.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: display-rig-macos
+          path: dist/*.tar.gz
