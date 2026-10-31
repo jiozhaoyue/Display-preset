@@ -8,6 +8,7 @@ pub mod kde_parse;
 pub mod parse;
 pub mod wlroots_parse;
 
+// 未识别会话的兜底后端移至 `platform::unsupported`,与 macOS 引导版共用。
 #[cfg(target_os = "linux")]
 pub mod gnome;
 #[cfg(target_os = "linux")]
@@ -17,8 +18,6 @@ pub mod kde;
 #[cfg(target_os = "linux")]
 pub mod sway;
 #[cfg(target_os = "linux")]
-pub mod unsupported;
-#[cfg(target_os = "linux")]
 pub mod x11;
 
 /// 根据会话环境选择 Linux 后端。
@@ -27,6 +26,8 @@ pub mod x11;
 /// 未识别的桌面返回明确不支持的只读后端。
 #[cfg(target_os = "linux")]
 pub fn detect() -> Box<dyn crate::platform::Platform> {
+    use crate::platform::unsupported::UnsupportedPlatform;
+
     let wayland = std::env::var("WAYLAND_DISPLAY")
         .map(|value| !value.is_empty())
         .unwrap_or(false)
@@ -52,15 +53,21 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
         {
             Box::new(hyprland::HyprlandPlatform::new())
         } else {
-            Box::new(unsupported::UnsupportedPlatform::new(
-                "未识别的 Wayland 桌面；已支持 KDE Plasma、GNOME、Sway、Hyprland。",
-            ))
+            Box::new(
+                UnsupportedPlatform::new(
+                    "未识别的 Wayland 桌面；已支持 KDE Plasma、GNOME、Sway、Hyprland。",
+                )
+                .with_xdg_autostart(),
+            )
         }
     } else if x11 {
         Box::new(x11::X11Platform::new())
     } else {
-        Box::new(unsupported::UnsupportedPlatform::new(
-            "未检测到 DISPLAY；请在图形会话中运行，或使用 --capabilities 查看能力。",
-        ))
+        Box::new(
+            UnsupportedPlatform::new(
+                "未检测到 DISPLAY；请在图形会话中运行，或使用 --capabilities 查看能力。",
+            )
+            .with_xdg_autostart(),
+        )
     }
 }

@@ -11,6 +11,7 @@ use crate::core::model::{Display, DisplayId, Mode, Rotation, TouchDevice, TouchD
 pub mod common;
 pub mod linux;
 pub mod mock;
+pub mod unsupported;
 
 #[cfg(target_os = "windows")]
 pub mod windows;
@@ -55,7 +56,8 @@ pub fn spawn_show_listener(_on_show: impl Fn() + Send + 'static) {}
 ///
 /// Windows: CCD/GDI + Digimon. Linux: X11 via xrandr/xinput; Wayland dispatches
 /// to the KDE / GNOME / Sway / Hyprland backends, and unknown desktops get an
-/// explicit unsupported backend.
+/// explicit unsupported backend. Other platforms (macOS 引导版): all-unsupported
+/// 后端,能力矩阵如实、写操作返回退出码 3,绝不回退到带假数据的 MockPlatform。
 pub fn platform() -> Box<dyn Platform> {
     #[cfg(target_os = "windows")]
     {
@@ -67,7 +69,9 @@ pub fn platform() -> Box<dyn Platform> {
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     {
-        Box::new(mock::MockPlatform::default())
+        Box::new(unsupported::UnsupportedPlatform::new(
+            "当前平台的显示管理与触控绑定暂未支持(macOS 为 v1.1 只读引导:可编译、可启动、能力矩阵如实;CoreGraphics 集成留待后续决策)。",
+        ))
     }
 }
 

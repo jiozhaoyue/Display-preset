@@ -3,7 +3,7 @@ name = "display-rig"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Display presets and touch binding for Windows and Linux"
+description = "Display presets and touch binding for Windows and Linux; macOS is a read-only bootstrap"
 build = "build.rs"
 
 [dependencies]

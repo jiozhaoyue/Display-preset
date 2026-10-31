@@ -259,6 +259,10 @@ pub fn apply_event(window: &MainWindow, state: &Rc<RefCell<UiState>>, event: Eve
             state.borrow_mut().capabilities = capabilities;
             let state = state.borrow();
             window.set_capabilities_text(capabilities_text(&state.capabilities).into());
+            // 设置页控件按能力矩阵禁用:不支持的能力不得"看似可点但必然失败"。
+            window.set_autostart_supported(state.capabilities.autostart.can_write());
+            window.set_auto_repair_supported(state.capabilities.touch_auto_repair.can_write());
+            window.set_hotkeys_supported(state.capabilities.hotkeys.can_write());
             rebuild_displays(window, &state);
             rebuild_touches(window, &state);
         }

@@ -107,6 +107,10 @@ export component MainWindow inherits Window {
     in property <bool> busy: false;
     in-out property <bool> auto-repair: true;
     in-out property <bool> autostart: false;
+    // 能力矩阵映射:不支持的能力禁用对应控件,避免"看似可点但必然失败"(app-contracts 契约)。
+    in property <bool> auto-repair-supported: false;
+    in property <bool> autostart-supported: false;
+    in property <bool> hotkeys-supported: false;
     in property <bool> confirm-visible: false;
     in property <int> confirm-seconds: 15;
     in-out property <string> preset-name: "";
@@ -343,11 +347,13 @@ export component MainWindow inherits Window {
 
                     CheckBox {
                         text: "开机自启";
+                        enabled: root.autostart-supported;
                         checked <=> root.autostart;
                         toggled => { root.set-autostart(root.autostart); }
                     }
                     CheckBox {
                         text: "触控失效时自动修复";
+                        enabled: root.auto-repair-supported;
                         checked <=> root.auto-repair;
                         toggled => { root.set-auto-repair(root.auto-repair); }
                     }
@@ -357,7 +363,8 @@ export component MainWindow inherits Window {
                         font-size: 12px;
                         wrap: word-wrap;
                     }
-                    Text {
+                    // 热键说明只在能力矩阵报告可写时展示(Windows);不支持的平台不再显示误导文案。
+                    if root.hotkeys-supported : Text {
                         text: "Windows 热键：Ctrl+Alt+R 旋转主屏 90°；Ctrl+Alt+←/→ 旋转；Ctrl+Alt+1/2 应用预设；Ctrl+Alt+F 修复";
                         color: #6b7280;
                         font-size: 11px;
