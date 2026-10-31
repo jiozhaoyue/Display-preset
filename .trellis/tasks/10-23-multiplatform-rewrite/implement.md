@@ -292,9 +292,9 @@ cargo run -- --touch-list
 - [x] `[profile.release]` 调优：`opt-level="s"`、`lto="fat"`、`codegen-units=1`、`panic="abort"`、`strip="symbols"`（已核实无 `catch_unwind` 依赖）
 - [x] Slint 特性裁剪：`default-features = false` + 显式 `["std", "backend-winit", "renderer-femtovg", "accessibility"]`；确认 X11/Wayland 能力与托盘不受影响；accessibility 不得裁剪（实际另需 `system-tray` 与强制空特性 `compat-1-18`，见 Cargo.toml 注释）
 - [x] 渲染器 A/B：femtovg vs `renderer-software` 同条件测体积，取达标者；软件渲染需用户确认外观与布局画布流畅度后才定稿；两者均超预算 → 停下报告（结论：femtovg 两平台均更小且达标，保留不切换；`opt-level` 由 "s" 降为 "z" 后 exe 9.24 MB，见 docs/footprint.md）
-- [x] `rfd` 改 `default-features = false, features = ["xdg-portal"]`（Linux 避开 GTK3）；记录导入/导出对话框待真机复核（已写入 docs/footprint.md 待复核清单）
-- [x] `cargo tree` 复核无 Web 运行时依赖（Windows 658 包 / Linux 1011 包，均 0 命中 webview/wry/tauri/electron/webkit/gtk）
-- [x] 体积实测：Windows exe + WSL Linux 构建体积，优化前后对比写入 `docs/footprint.md`；AppImage 重打包交 CI（exe 17,099,776 → 9,237,504 B；ELF 25,845,496 → 13,402,224 B）
+- [x] `rfd` 改 `default-features = false, features = ["xdg-portal"]`（裁掉 rfd 自带的 Wayland 客户端栈；其 default 本就不含 GTK3）；记录导入/导出对话框待真机复核（已写入 docs/footprint.md 待复核清单）
+- [x] `cargo tree` 复核无 Web 运行时依赖（Windows 658 行 / Linux 1011 行，均 0 命中 webview/wry/tauri/electron/webkit/gtk）
+- [x] 体积实测：Windows exe + WSL Linux 构建体积，优化前后对比写入 `docs/footprint.md`；AppImage 重打包交 CI（exe 17,099,776 → 9,237,504 B；ELF 25,848,824 → 13,402,224 B）
 - [x] 内存实测流程写入 `docs/footprint.md`（用户启动 GUI → 工作集 / `ps -o rss=`；目标空闲 ≤ 40 MB）
 - [x] 全量验证：fmt / clippy / test 全绿；`--version`、`--list`、`--capabilities --json` CLI 冒烟（Windows 与 WSL 双侧通过）
 
@@ -311,7 +311,7 @@ cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo
 
 ## M13 macOS 引导（子任务 macos-bootstrap，v1.1）
 
-> 详见子任务 `.trellis/tasks/macos-bootstrap/prd.md`；在 M12 合入后启动（共享依赖裁剪基础）。
+> 详见子任务 `.trellis/tasks/10-31-macos-bootstrap/prd.md`；在 M12 合入后启动（共享依赖裁剪基础）。
 
 - [ ] macOS 构建门控：Windows 专属依赖全部 `cfg(target_os = "windows")`，Linux 命令后端不参与编译
 - [ ] `Platform` 实现落 `unsupported`：能力矩阵如实（只读探测尽力，写操作全 `Unsupported`）

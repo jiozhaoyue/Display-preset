@@ -24,7 +24,8 @@
   - GNOME 45+（Mutter DisplayConfig D-Bus + GSettings touchscreen schema）
   - wlroots 系：Sway、Hyprland（swaymsg / hyprctl / wlr-randr）
 - **其他 Linux 桌面**：只读探测 + 明确的能力提示，不得崩溃或静默失败
-- **macOS**：不在 v1 发布范围；触控绑定**明确不支持**。若代码在 macOS 上可编译，UI 必须显示“不支持”而不是给出假功能。
+- **macOS**：v1 不做显示/触控写操作，触控绑定**明确不支持**；UI 必须显示“不支持”而不是给出假功能。
+  v1.1 新增引导子任务 `macos-bootstrap`：macOS 可编译、可启动、能力矩阵如实（只读探测），不做假功能。
 
 ### 功能范围（与 TouchBind 对齐）
 
@@ -59,6 +60,7 @@
 - **R12 安全与回滚**：显示模式/布局变更提供 15 秒确认，超时或失败自动回滚；配置写入原子化并保留 `.bak`。
 - **R13 打包**：Windows 便携 zip + 安装包；Linux AppImage + tar.gz；CI 在 Windows/Linux 双平台构建。
 - **R14 测试**：核心逻辑单测、`MockPlatform` 平台测试、CLI 集成测试；每个真实后端至少一份手工冒烟记录。
+- **R15 资源预算**：在非 Web 红线之外，产物与内存必须满足量化预算：Windows x64 release exe ≤ 10 MB；Linux x86_64 AppImage ≤ 8 MB；空闲内存（主窗口打开 + 托盘常驻，Windows 工作集）≤ 40 MB。优化不得破坏 UI 正确性与无障碍能力；实测未达标必须如实报告，不得静默放宽预算。
 
 ## Acceptance Criteria
 
@@ -74,6 +76,7 @@
 - [ ] `cargo test` 与 `cargo clippy -- -D warnings` 在 Windows + Linux CI 通过
 - [ ] 核心引擎关键路径单测覆盖，`MockPlatform` 可复现主要失败分支
 - [ ] Windows zip/安装包、Linux AppImage/tar.gz 产物可启动并完成一次冒烟
+- [ ] R15 资源预算实测达标并记录：优化前后体积/内存对比写入 `docs/footprint.md`（基线：Windows exe 17.1 MB / AppImage 11.4 MB）
 
 ## 约束
 
@@ -86,4 +89,4 @@
 ## 开放问题
 
 - 产品名是否从 TouchBind 改为 Display-preset；v1 先沿用内部代号，发布前再定。
-- macOS 是否在 v2 恢复显示管理（v1 明确不做）。
+- ~~macOS 是否在 v2 恢复显示管理~~ → 已决策（2026-10-31）：v1.1 落地「编译通过 + 只读」引导子任务 `macos-bootstrap`；完整显示管理仍不在当前范围。

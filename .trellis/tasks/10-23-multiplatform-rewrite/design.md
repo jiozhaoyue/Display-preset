@@ -10,7 +10,8 @@
 | GUI 框架 | **Slint 1.18.x**（声明式 `.slint`，原生渲染，无 WebView） |
 | 后端语言 | **Rust stable**（保留并重构现有平台代码） |
 | v1 平台 | Windows 10/11、Linux X11、KDE/GNOME/wlroots Wayland |
-| macOS | 不在 v1；触控绑定明确不支持 |
+| macOS | v1 不做写操作；v1.1 引导子任务 `macos-bootstrap`：编译通过 + 只读 + 如实能力矩阵 |
+| 资源预算 | Windows exe ≤ 10 MB；AppImage ≤ 8 MB；空闲内存（Windows 工作集）≤ 40 MB（PRD R15） |
 | Web 技术 | 禁止 WebView / HTML / CSS / JS / Web 运行时 |
 
 选 Slint 的理由：原生渲染、单文件体积小、声明式 UI 与“薄壳”目标一致；系统托盘能力已在 2026-05 落地；Rust 后端最适合 Win32 / X11 / D-Bus / CoreGraphics 这类 FFI 与子进程编排。代价是控件与无障碍生态弱于 Qt/Avalonia，复杂表单需组合标准控件。
@@ -275,6 +276,26 @@ display-preset --export <file> | --import <file>
 - Slint 许可：Royalty-Free 2.0，About 中保留归属；项目 MIT。
 - 不在 CI 中执行真实平台写操作；真实冒烟放手工矩阵。
 
+### 10.5 资源预算与轻量化
+
+目标与基线见 PRD R15。手段按「无风险 → 需 A/B」排序：
+
+1. **Release profile**（无行为风险，先行）：
+   ```toml
+   [profile.release]
+   opt-level = "s"        # 原 opt-level = 2；体积优先（可再 A/B 对比 "z"）
+   lto = "fat"            # 原 "thin"
+   codegen-units = 1
+   panic = "abort"        # 已核实代码无 catch_unwind 依赖
+   strip = "symbols"
+   ```
+   注意：`panic = "abort"` 后进程崩溃直接退出（无 unwind 清理）；CLI 与常驻 UI 均可接受，回滚方案是单独 revert 该行。
+2. **Slint 特性裁剪**：`default-features = false` + 显式 `["std", "backend-winit", "renderer-femtovg", "accessibility"]`。裁剪后必须验证：Linux 上 X11 与 Wayland 支持未被裁掉（`backend-winit` 需带 x11/wayland 能力）、托盘 `SystemTrayIcon` 仍可用。无障碍（accessibility）**保留，不得裁剪**。
+3. **渲染器 A/B**：同条件下对比 `renderer-femtovg`（GPU 渲染，现默认）与 `renderer-software`（CPU 渲染，可去掉 GL 栈）的产物体积与 CLI 冒烟。取「达标且 UI 无回归」者；`renderer-software` 需用户确认外观与布局画布拖拽流畅度后才可定稿。两者均超预算 → 停下报告，不放宽预算。
+4. **rfd 后端**：Linux 改 `rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }`，避免拉入 GTK3（体积 + 运行内存）；Windows/macOS 的 rfd 为原生实现，不受影响。改动后真机验证导入/导出对话框仍可用。
+5. **测量与记录**：`docs/footprint.md` 记录优化前后体积（Windows exe、WSL 构建的 Linux ELF、CI 重打包的 AppImage）与内存实测流程（用户启动 GUI → 任务管理器工作集 / `ps -o rss=`）。代理只做构建与体积测量，**禁止启动 GUI**。
+6. **验收**：fmt/clippy/test 全绿；`--version` / `--list` / `--capabilities --json` CLI 冒烟通过；`cargo tree` 无 Web 运行时依赖。
+
 ## 11. 测试策略
 
 - 单元测试：身份匹配、预设往返、`ApplyPlan` 回滚、能力矩阵、命令解析器（用真实输出 fixture）。
@@ -294,7 +315,7 @@ display-preset --export <file> | --import <file>
 | Slint 托盘/IME 边界行为 | 托盘或中文输入异常 | 优先内置托盘；保留 `tray-icon` 回退；IME 在 PoC 阶段验证 |
 | 命令输出解析脆弱 | 误判 | `LC_ALL=C`；优先 JSON；解析器隔离 + fixture |
 | UAC/权限 | 触控绑定失败 | 按需提权，不默认管理员运行 |
-| 二进制体积 | 分发变大 | Slint 原生渲染，release strip；实测后优化 |
+| 二进制体积 | 分发变大 | §10.5 资源预算 + M12 里程碑：profile 调优、Slint 特性裁剪、渲染器 A/B、rfd portal；实测未达标即报告 |
 
 ## 13. 迁移路径
 
