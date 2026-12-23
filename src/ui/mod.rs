@@ -515,6 +515,14 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
             else {
                 return;
             };
+            if let Some(cur) = &display.current_mode {
+                if cur.width == mode.width
+                    && cur.height == mode.height
+                    && (cur.refresh_hz - mode.refresh_hz).abs() < 0.6
+                {
+                    return;
+                }
+            }
             service.send(Command::ApplyMode(display.id.clone(), mode.clone()));
         });
     }
@@ -530,6 +538,9 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
             let Some(rotation) = Rotation::from_degrees(degrees as u32) else {
                 return;
             };
+            if display.rotation == rotation {
+                return;
+            }
             service.send(Command::Rotate(display.id.clone(), rotation));
         });
     }
@@ -543,6 +554,9 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
                 return;
             };
             let factor = (percent as f32) / 100.0;
+            if (display.scale - factor).abs() < 0.01 {
+                return;
+            }
             service.send(Command::SetScale(display.id.clone(), factor));
         });
     }
@@ -555,6 +569,9 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
             let Some(display) = s.displays.get(display_index as usize) else {
                 return;
             };
+            if display.primary {
+                return;
+            }
             service.send(Command::SetPrimary(display.id.clone()));
         });
     }
@@ -655,6 +672,14 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
             else {
                 return;
             };
+            if device
+                .bound_display
+                .as_ref()
+                .map(|b| b.connector == display.id.connector)
+                .unwrap_or(false)
+            {
+                return;
+            }
             service.send(Command::BindTouch(device.id.clone(), display.id.clone()));
         });
     }

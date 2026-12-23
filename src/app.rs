@@ -257,7 +257,35 @@ impl WorkerState {
         let _ = self.event_tx.send(Event::Busy(false));
     }
 
+    fn is_noop_change(&self, change: &Change) -> bool {
+        let Ok(displays) = self.platform.list_displays() else {
+            return false;
+        };
+        match change {
+            Change::Mode(id, target) => displays
+                .iter()
+                .find(|d| d.id.connector == id.connector)
+                .and_then(|d| d.current_mode.as_ref())
+                .map(|cur| {
+                    cur.width == target.width
+                        && cur.height == target.height
+                        && (cur.refresh_hz - target.refresh_hz).abs() < 0.6
+                })
+                .unwrap_or(false),
+            Change::Layout(positions) => positions.iter().all(|(id, (x, y))| {
+                displays
+                    .iter()
+                    .find(|d| d.id.connector == id.connector)
+                    .map(|d| d.geometry.x == *x && d.geometry.y == *y)
+                    .unwrap_or(false)
+            }),
+        }
+    }
+
     fn run_confirm(&self, change: Change) {
+        if self.is_noop_change(&change) {
+            return;
+        }
         let _ = self.event_tx.send(Event::Busy(true));
         match self.apply_with_confirm(change) {
             Ok(()) => self.log("显示设置已应用"),

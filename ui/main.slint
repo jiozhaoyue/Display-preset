@@ -301,47 +301,48 @@ component LayoutCanvas inherits Rectangle {
             }
 
             ta := TouchArea {
-                property <length> down-x: 0px;
-                property <length> down-y: 0px;
-                property <bool> moved-far: false;
+                property <length> accum-dx: 0px;
+                property <length> accum-dy: 0px;
                 mouse-cursor: rect.is-dragging ? grabbing : grab;
 
                 moved => {
                     if self.pressed {
-                        if abs(self.mouse-x - self.down-x) > 6px || abs(self.mouse-y - self.down-y) > 6px {
-                            self.moved-far = true;
+                        self.accum-dx += self.mouse-x - self.pressed-x;
+                        self.accum-dy += self.mouse-y - self.pressed-y;
+                        if !rect.is-dragging && (abs(self.accum-dx) > 12px || abs(self.accum-dy) > 12px) {
                             rect.is-dragging = true;
                         }
-                        if self.moved-far {
-                            rect.drag-dx = self.mouse-x - self.down-x;
-                            rect.drag-dy = self.mouse-y - self.down-y;
+                        if rect.is-dragging {
+                            rect.drag-dx = self.accum-dx;
+                            rect.drag-dy = self.accum-dy;
                         }
                     }
                 }
 
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.down {
-                        self.down-x = self.mouse-x;
-                        self.down-y = self.mouse-y;
-                        self.moved-far = false;
+                        self.accum-dx = 0px;
+                        self.accum-dy = 0px;
                         rect.is-dragging = false;
                         rect.drag-dx = 0px;
                         rect.drag-dy = 0px;
                         root.select-display(row.index);
                     } else if event.kind == PointerEventKind.up {
-                        if self.moved-far && root.fit-scale > 0.001 {
+                        if rect.is-dragging && root.fit-scale > 0.001 && (abs(rect.drag-dx) > 12px || abs(rect.drag-dy) > 12px) {
                             root.preview-moved(
                                 row.index,
                                 round(row.x + (rect.drag-dx / 1px) / root.fit-scale),
                                 round(row.y + (rect.drag-dy / 1px) / root.fit-scale)
                             );
                         }
-                        self.moved-far = false;
+                        self.accum-dx = 0px;
+                        self.accum-dy = 0px;
                         rect.is-dragging = false;
                         rect.drag-dx = 0px;
                         rect.drag-dy = 0px;
                     } else if event.kind == PointerEventKind.cancel {
-                        self.moved-far = false;
+                        self.accum-dx = 0px;
+                        self.accum-dy = 0px;
                         rect.is-dragging = false;
                         rect.drag-dx = 0px;
                         rect.drag-dy = 0px;
@@ -389,12 +390,186 @@ component LayoutCanvas inherits Rectangle {
     }
 }
 
+component DisplayListView inherits ScrollView {
+    in property <[DisplayRow]> displays;
+    in property <int> selected-display;
+    callback select-display(int);
+    callback apply-mode(int, string);
+    callback rotate(int, int);
+    callback set-scale(int, int);
+    callback set-primary(int);
+
+    VerticalLayout {
+        spacing: 10px;
+        padding-right: 4px;
+        alignment: start;
+
+        for row in root.displays : card := Rectangle {
+            border-radius: 10px;
+            background: #161b22;
+            border-width: row.index == root.selected-display ? 1.5px : 1px;
+            border-color: row.index == root.selected-display ? #3b82f6 : #30363d;
+
+            TouchArea {
+                clicked => { root.select-display(row.index); }
+            }
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: row.name;
+                        color: #f0f6fc;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if row.primary : Rectangle {
+                        width: 40px;
+                        height: 20px;
+                        border-radius: 5px;
+                        background: #1d4ed8;
+                        Text {
+                            text: "主屏";
+                            color: #ffffff;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: row.logical-size + " · (" + row.x + ", " + row.y + ")";
+                        color: #8b949e;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "模式";
+                        color: #8b949e;
+                        font-size: 12px;
+                        width: 30px;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        model: row.modes;
+                        current-index: row.selected-mode;
+                        enabled: row.can-write;
+                        selected(value) => { root.apply-mode(row.index, value); }
+                    }
+                    DarkButton {
+                        label: row.primary ? "主屏" : "设为主屏";
+                        enabled: row.can-write && !row.primary;
+                        active: row.primary;
+                        clicked => { root.set-primary(row.index); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "旋转";
+                        color: #8b949e;
+                        font-size: 12px;
+                        width: 30px;
+                        vertical-alignment: center;
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "0°";
+                        active: row.rotation-deg == 0;
+                        enabled: row.can-write;
+                        clicked => { root.rotate(row.index, 0); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "90°";
+                        active: row.rotation-deg == 90;
+                        enabled: row.can-write;
+                        clicked => { root.rotate(row.index, 90); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "180°";
+                        active: row.rotation-deg == 180;
+                        enabled: row.can-write;
+                        clicked => { root.rotate(row.index, 180); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "270°";
+                        active: row.rotation-deg == 270;
+                        enabled: row.can-write;
+                        clicked => { root.rotate(row.index, 270); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "缩放";
+                        color: #8b949e;
+                        font-size: 12px;
+                        width: 30px;
+                        vertical-alignment: center;
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "100%";
+                        active: abs(row.scale-percent - 100) <= 2;
+                        enabled: row.can-write-scale;
+                        clicked => { root.set-scale(row.index, 100); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "125%";
+                        active: abs(row.scale-percent - 125) <= 2;
+                        enabled: row.can-write-scale;
+                        clicked => { root.set-scale(row.index, 125); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "150%";
+                        active: abs(row.scale-percent - 150) <= 2;
+                        enabled: row.can-write-scale;
+                        clicked => { root.set-scale(row.index, 150); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "175%";
+                        active: abs(row.scale-percent - 175) <= 5;
+                        enabled: row.can-write-scale;
+                        clicked => { root.set-scale(row.index, 175); }
+                    }
+                    DarkButton {
+                        horizontal-stretch: 1;
+                        label: "200%";
+                        active: abs(row.scale-percent - 200) <= 2;
+                        enabled: row.can-write-scale;
+                        clicked => { root.set-scale(row.index, 200); }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "Display Rig";
-    preferred-width: 1120px;
-    preferred-height: 740px;
-    min-width: 880px;
-    min-height: 580px;
+    preferred-width: 1080px;
+    preferred-height: 720px;
+    min-width: 500px;
+    min-height: 440px;
     background: #0d1117;
 
     init => {
@@ -480,6 +655,7 @@ export component MainWindow inherits Window {
                         color: root.status-error ? #fca5a5 : #8b949e;
                         font-size: 11px;
                         vertical-alignment: center;
+                        overflow: elide;
                     }
                 }
             }
@@ -535,194 +711,78 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Tab 0: 显示器 & 布局画布
-        if root.active-tab == 0 : HorizontalLayout {
+        // Tab 0: 显示器 & 布局画布（宽屏左右分栏，窄屏/高缩放上下响应式堆叠）
+        if root.active-tab == 0 : tab0-host := Rectangle {
             vertical-stretch: 1;
-            spacing: 14px;
+            min-width: 0px;
+            min-height: 0px;
 
-            ScrollView {
-                horizontal-stretch: 11;
-                VerticalLayout {
-                    spacing: 10px;
-                    padding-right: 4px;
-                    alignment: start;
+            if tab0-host.width >= 780px : HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: tab0-host.width;
+                height: tab0-host.height;
+                spacing: 14px;
 
-                    for row in root.displays : card := Rectangle {
-                        border-radius: 10px;
-                        background: #161b22;
-                        border-width: row.index == root.selected-display ? 1.5px : 1px;
-                        border-color: row.index == root.selected-display ? #3b82f6 : #30363d;
+                DisplayListView {
+                    horizontal-stretch: 11;
+                    displays: root.displays;
+                    selected-display: root.selected-display;
+                    select-display(idx) => { root.select-display(idx); }
+                    apply-mode(idx, v) => { root.apply-mode(idx, v); }
+                    rotate(idx, deg) => { root.rotate(idx, deg); }
+                    set-scale(idx, pct) => { root.set-scale(idx, pct); }
+                    set-primary(idx) => { root.set-primary(idx); }
+                }
 
-                        TouchArea {
-                            clicked => { root.select-display(row.index); }
-                        }
-
-                        VerticalLayout {
-                            padding: 14px;
-                            spacing: 10px;
-
-                            // Card title row
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    text: row.name;
-                                    color: #f0f6fc;
-                                    font-size: 16px;
-                                    font-weight: 700;
-                                    vertical-alignment: center;
-                                }
-                                if row.primary : Rectangle {
-                                    width: 40px;
-                                    height: 20px;
-                                    border-radius: 5px;
-                                    background: #1d4ed8;
-                                    Text {
-                                        text: "主屏";
-                                        color: #ffffff;
-                                        font-size: 11px;
-                                        font-weight: 600;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                                Text {
-                                    text: "逻辑 " + row.logical-size + " · (" + row.x + ", " + row.y + ")";
-                                    color: #8b949e;
-                                    font-size: 12px;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            // Mode + Primary row
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    text: "模式";
-                                    color: #8b949e;
-                                    font-size: 12px;
-                                    width: 34px;
-                                    vertical-alignment: center;
-                                }
-                                ComboBox {
-                                    horizontal-stretch: 1;
-                                    model: row.modes;
-                                    current-index: row.selected-mode;
-                                    enabled: row.can-write;
-                                    selected(value) => { root.apply-mode(row.index, value); }
-                                }
-                                DarkButton {
-                                    label: row.primary ? "当前主屏" : "设为主屏";
-                                    enabled: row.can-write && !row.primary;
-                                    active: row.primary;
-                                    clicked => { root.set-primary(row.index); }
-                                }
-                            }
-
-                            // Rotation row
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text {
-                                    text: "旋转";
-                                    color: #8b949e;
-                                    font-size: 12px;
-                                    width: 34px;
-                                    vertical-alignment: center;
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "0°";
-                                    active: row.rotation-deg == 0;
-                                    enabled: row.can-write;
-                                    clicked => { root.rotate(row.index, 0); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "90°";
-                                    active: row.rotation-deg == 90;
-                                    enabled: row.can-write;
-                                    clicked => { root.rotate(row.index, 90); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "180°";
-                                    active: row.rotation-deg == 180;
-                                    enabled: row.can-write;
-                                    clicked => { root.rotate(row.index, 180); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "270°";
-                                    active: row.rotation-deg == 270;
-                                    enabled: row.can-write;
-                                    clicked => { root.rotate(row.index, 270); }
-                                }
-                            }
-
-                            // Scale row
-                            HorizontalLayout {
-                                spacing: 6px;
-                                Text {
-                                    text: "缩放";
-                                    color: #8b949e;
-                                    font-size: 12px;
-                                    width: 34px;
-                                    vertical-alignment: center;
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "100%";
-                                    active: abs(row.scale-percent - 100) <= 2;
-                                    enabled: row.can-write-scale;
-                                    clicked => { root.set-scale(row.index, 100); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "125%";
-                                    active: abs(row.scale-percent - 125) <= 2;
-                                    enabled: row.can-write-scale;
-                                    clicked => { root.set-scale(row.index, 125); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "150%";
-                                    active: abs(row.scale-percent - 150) <= 2;
-                                    enabled: row.can-write-scale;
-                                    clicked => { root.set-scale(row.index, 150); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "175%";
-                                    active: abs(row.scale-percent - 175) <= 5;
-                                    enabled: row.can-write-scale;
-                                    clicked => { root.set-scale(row.index, 175); }
-                                }
-                                DarkButton {
-                                    horizontal-stretch: 1;
-                                    label: "200%";
-                                    active: abs(row.scale-percent - 200) <= 2;
-                                    enabled: row.can-write-scale;
-                                    clicked => { root.set-scale(row.index, 200); }
-                                }
-                            }
-                        }
-                    }
+                LayoutCanvas {
+                    horizontal-stretch: 10;
+                    displays: root.displays;
+                    selected-index: root.selected-display;
+                    min-x: root.layout-min-x;
+                    min-y: root.layout-min-y;
+                    span-w: root.layout-span-w;
+                    span-h: root.layout-span-h;
+                    dirty: root.layout-dirty;
+                    select-display(idx) => { root.select-display(idx); }
+                    preview-moved(idx, x, y) => { root.layout-preview(idx, x, y); }
+                    apply-layout => { root.apply-staged-layout(); }
+                    reset-layout => { root.reset-staged-layout(); }
                 }
             }
 
-            LayoutCanvas {
-                horizontal-stretch: 10;
-                displays: root.displays;
-                selected-index: root.selected-display;
-                min-x: root.layout-min-x;
-                min-y: root.layout-min-y;
-                span-w: root.layout-span-w;
-                span-h: root.layout-span-h;
-                dirty: root.layout-dirty;
-                select-display(idx) => { root.select-display(idx); }
-                preview-moved(idx, x, y) => { root.layout-preview(idx, x, y); }
-                apply-layout => { root.apply-staged-layout(); }
-                reset-layout => { root.reset-staged-layout(); }
+            if tab0-host.width < 780px : VerticalLayout {
+                x: 0;
+                y: 0;
+                width: tab0-host.width;
+                height: tab0-host.height;
+                spacing: 10px;
+
+                LayoutCanvas {
+                    height: max(180px, min(250px, tab0-host.height * 0.42));
+                    displays: root.displays;
+                    selected-index: root.selected-display;
+                    min-x: root.layout-min-x;
+                    min-y: root.layout-min-y;
+                    span-w: root.layout-span-w;
+                    span-h: root.layout-span-h;
+                    dirty: root.layout-dirty;
+                    select-display(idx) => { root.select-display(idx); }
+                    preview-moved(idx, x, y) => { root.layout-preview(idx, x, y); }
+                    apply-layout => { root.apply-staged-layout(); }
+                    reset-layout => { root.reset-staged-layout(); }
+                }
+
+                DisplayListView {
+                    vertical-stretch: 1;
+                    displays: root.displays;
+                    selected-display: root.selected-display;
+                    select-display(idx) => { root.select-display(idx); }
+                    apply-mode(idx, v) => { root.apply-mode(idx, v); }
+                    rotate(idx, deg) => { root.rotate(idx, deg); }
+                    set-scale(idx, pct) => { root.set-scale(idx, pct); }
+                    set-primary(idx) => { root.set-primary(idx); }
+                }
             }
         }
 

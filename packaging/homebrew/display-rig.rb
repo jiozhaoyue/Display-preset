@@ -1,18 +1,18 @@
 class DisplayRig < Formula
   desc "Native cross-platform touchscreen-to-display binding, screen rotation & display preset manager"
   homepage "https://github.com/jiozhaoyue/Display-preset"
-  version "0.3.1"
+  version "0.3.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.1/DisplayRig-v0.3.1-macos-aarch64.tar.gz"
+      url "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.2/DisplayRig-v0.3.2-macos-aarch64.tar.gz"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.1/DisplayRig-v0.3.1-linux-x86_64.tar.gz"
+      url "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.2/DisplayRig-v0.3.2-linux-x86_64.tar.gz"
     end
   end
 

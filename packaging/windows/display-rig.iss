@@ -8,7 +8,7 @@
 #define MyAppURL "https://github.com/jiozhaoyue/Display-preset"
 
 #ifndef MyAppVersion
-#define MyAppVersion "0.3.1"
+#define MyAppVersion "0.3.2"
 #endif
 
 [Setup]
