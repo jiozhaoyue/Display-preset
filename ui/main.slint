@@ -1,20 +1,27 @@
-import { Button, CheckBox, ComboBox, LineEdit, ScrollView, TabWidget } from "std-widgets.slint";
+import { CheckBox, ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
 
 export struct DisplayRow {
     index: int,
     connector: string,
     name: string,
     mode: string,
+    refresh: string,
+    rotation-deg: int,
     rotation: string,
+    scale-percent: int,
     scale: string,
     primary: bool,
     modes: [string],
     selected-mode: int,
     can-write: bool,
+    can-write-scale: bool,
     x: int,
     y: int,
     w: int,
     h: int,
+    raw-size: string,
+    logical-size: string,
+    touch-label: string,
 }
 
 export struct TouchRow {
@@ -23,6 +30,7 @@ export struct TouchRow {
     vendor: string,
     product: string,
     status: string,
+    status-code: int,
     bound: string,
     can-write: bool,
     bound-index: int,
@@ -37,77 +45,384 @@ export struct PresetRow {
 
 export struct LogRow {
     index: int,
+    time: string,
+    level: string,
     text: string,
+}
+
+component DarkButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> active: false;
+    in property <bool> accent: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: 6px;
+    border-width: 1px;
+    background: !root.enabled
+        ? #161b22
+        : root.accent
+            ? (ta.has-hover ? #2563eb : #3b82f6)
+            : root.danger
+                ? (ta.pressed ? #7f1d1d : ta.has-hover ? #991b1b : #2d1619)
+                : root.active
+                    ? #1e3a5f
+                    : (ta.pressed ? #262c36 : ta.has-hover ? #28303b : #21262d);
+    border-color: !root.enabled
+        ? #21262d
+        : root.accent
+            ? #60a5fa
+            : root.danger
+                ? #7f1d1d
+                : root.active
+                    ? #3b82f6
+                    : (ta.has-hover ? #484f58 : #30363d);
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: root.active || root.accent ? 600 : 500;
+            color: !root.enabled
+                ? #484f58
+                : root.accent
+                    ? #ffffff
+                    : root.danger
+                        ? #fca5a5
+                        : root.active
+                            ? #93c5fd
+                            : #e6edf3;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <int> count: -1;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: root.active ? #1f6feb : (ta.has-hover ? #21262d : transparent);
+    border-width: 1px;
+    border-color: root.active ? #388bfd : transparent;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.active ? 600 : 500;
+            color: root.active ? #ffffff : #c9d1d9;
+            vertical-alignment: center;
+        }
+        if root.count >= 0 : Rectangle {
+            width: 20px;
+            height: 18px;
+            border-radius: 9px;
+            background: root.active ? #ffffff30 : #30363d;
+            Text {
+                text: root.count;
+                font-size: 10px;
+                font-weight: 600;
+                color: root.active ? #ffffff : #8b949e;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 component LayoutCanvas inherits Rectangle {
     in property <[DisplayRow]> displays;
-    callback moved(int, int, int);
+    in property <int> selected-index: 0;
+    in property <int> min-x: 0;
+    in property <int> min-y: 0;
+    in property <int> span-w: 1920;
+    in property <int> span-h: 1080;
+    in property <bool> dirty: false;
+    callback select-display(int);
+    callback preview-moved(int, int, int);
+    callback apply-layout();
+    callback reset-layout();
 
-    background: #0f1217;
-    border-radius: 8px;
+    property <length> pad: 24px;
+    property <float> usable-w: max(120, (self.width - 2 * self.pad) / 1px);
+    property <float> usable-h: max(120, (self.height - 2 * self.pad - 42px) / 1px);
+    property <float> scale-x: self.usable-w / max(1, root.span-w);
+    property <float> scale-y: self.usable-h / max(1, root.span-h);
+    property <float> fit-scale: min(self.scale-x, self.scale-y);
+    property <length> offset-x: self.pad + ((self.usable-w - root.span-w * self.fit-scale) / 2) * 1px;
+    property <length> offset-y: self.pad + ((self.usable-h - root.span-h * self.fit-scale) / 2) * 1px;
+
+    background: #0b0f14;
+    border-radius: 10px;
     border-width: 1px;
-    border-color: #2a313c;
+    border-color: #30363d;
     clip: true;
 
-    for row in root.displays : Rectangle {
-        x: max(0px, row.x * 0.15px);
-        y: max(0px, row.y * 0.15px);
-        width: max(60px, row.w * 0.15px);
-        height: max(45px, row.h * 0.15px);
-        background: row.primary ? #2f6feb : #2a313c;
-        border-radius: 4px;
-        border-width: 1px;
-        border-color: #4a5568;
+    // Subtle canvas header
+    Text {
+        x: 14px;
+        y: 10px;
+        text: "屏幕布局预览（点击选中 · 拖拽调整）";
+        font-size: 11px;
+        color: #6e7681;
+    }
 
-        ta := TouchArea {
-            property <length> start-x;
-            property <length> start-y;
-            property <length> orig-x: parent.x;
-            property <length> orig-y: parent.y;
+    // Monitor canvas stage
+    stage := Rectangle {
+        x: 0px;
+        y: 20px;
+        width: parent.width;
+        height: parent.height - 62px;
+        clip: true;
 
-            moved => {
-                parent.x = max(0px, self.orig-x + self.mouse-x - self.start-x);
-                parent.y = max(0px, self.orig-y + self.mouse-y - self.start-y);
+        for row in root.displays : rect := Rectangle {
+            property <bool> is-selected: row.index == root.selected-index;
+            property <bool> is-dragging: false;
+            property <length> base-x: root.offset-x + (row.x - root.min-x) * root.fit-scale * 1px;
+            property <length> base-y: root.offset-y + (row.y - root.min-y) * root.fit-scale * 1px;
+            property <length> drag-dx: 0px;
+            property <length> drag-dy: 0px;
+
+            x: self.base-x + self.drag-dx;
+            y: self.base-y + self.drag-dy;
+            width: max(56px, row.w * root.fit-scale * 1px);
+            height: max(40px, row.h * root.fit-scale * 1px);
+
+            border-radius: 8px;
+            border-width: self.is-selected || self.is-dragging ? 2px : 1.5px;
+            background: self.is-dragging
+                ? #1f3d6e
+                : row.primary
+                    ? #172a45
+                    : #1c2128;
+            border-color: self.is-dragging
+                ? #60a5fa
+                : self.is-selected
+                    ? #3b82f6
+                    : row.primary
+                        ? #2f6feb
+                        : #484f58;
+
+            // Top primary accent bar inside monitor
+            if row.primary : Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: 3px;
+                border-radius: 2px;
+                background: #3b82f6;
             }
-            pointer-event(event) => {
-                if event.kind == PointerEventKind.down {
-                    self.start-x = self.mouse-x;
-                    self.start-y = self.mouse-y;
-                    self.orig-x = parent.x;
-                    self.orig-y = parent.y;
-                } else if event.kind == PointerEventKind.up {
-                    root.moved(row.index, round(parent.x / 1px / 0.15), round(parent.y / 1px / 0.15));
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 3px;
+                padding: 6px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    Text {
+                        text: row.name;
+                        color: #f0f6fc;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if row.primary : Rectangle {
+                        width: 34px;
+                        height: 16px;
+                        border-radius: 4px;
+                        background: #2563eb;
+                        Text {
+                            text: "主屏";
+                            color: #ffffff;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text {
+                    text: row.logical-size + " · " + row.refresh;
+                    color: #93c5fd;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+
+                if parent.height >= 72px : Text {
+                    text: "旋转 " + row.rotation + " · 缩放 " + row.scale + " · (" + row.x + ", " + row.y + ")";
+                    color: #8b949e;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                }
+
+                if row.touch-label != "" && parent.height >= 92px : Rectangle {
+                    height: 18px;
+                    border-radius: 4px;
+                    background: #14532d;
+                    border-width: 1px;
+                    border-color: #22c55e66;
+                    Text {
+                        text: "触控已绑定";
+                        color: #86efac;
+                        font-size: 10px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            ta := TouchArea {
+                property <length> down-x: 0px;
+                property <length> down-y: 0px;
+                property <bool> moved-far: false;
+                mouse-cursor: rect.is-dragging ? grabbing : grab;
+
+                moved => {
+                    if self.pressed {
+                        if abs(self.mouse-x - self.down-x) > 6px || abs(self.mouse-y - self.down-y) > 6px {
+                            self.moved-far = true;
+                            rect.is-dragging = true;
+                        }
+                        if self.moved-far {
+                            rect.drag-dx = self.mouse-x - self.down-x;
+                            rect.drag-dy = self.mouse-y - self.down-y;
+                        }
+                    }
+                }
+
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down {
+                        self.down-x = self.mouse-x;
+                        self.down-y = self.mouse-y;
+                        self.moved-far = false;
+                        rect.is-dragging = false;
+                        rect.drag-dx = 0px;
+                        rect.drag-dy = 0px;
+                        root.select-display(row.index);
+                    } else if event.kind == PointerEventKind.up {
+                        if self.moved-far && root.fit-scale > 0.001 {
+                            root.preview-moved(
+                                row.index,
+                                round(row.x + (rect.drag-dx / 1px) / root.fit-scale),
+                                round(row.y + (rect.drag-dy / 1px) / root.fit-scale)
+                            );
+                        }
+                        self.moved-far = false;
+                        rect.is-dragging = false;
+                        rect.drag-dx = 0px;
+                        rect.drag-dy = 0px;
+                    } else if event.kind == PointerEventKind.cancel {
+                        self.moved-far = false;
+                        rect.is-dragging = false;
+                        rect.drag-dx = 0px;
+                        rect.drag-dy = 0px;
+                    }
                 }
             }
         }
+    }
 
-        Text {
-            x: 5px;
-            y: 5px;
-            text: row.name;
-            color: #ffffff;
-            font-size: 11px;
+    // Bottom status / explicit apply bar (never pops up modal on click!)
+    Rectangle {
+        x: 0px;
+        y: parent.height - 42px;
+        width: parent.width;
+        height: 42px;
+        background: root.dirty ? #172554 : #11161d;
+        border-width: 1px;
+        border-color: root.dirty ? #2563eb : #21262d;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 8px;
+
+            Text {
+                text: root.dirty
+                    ? "布局位置已调整，确认后生效（支持 15 秒自动还原）"
+                    : "按实际旋转与缩放比例绘制 · 拖拽边缘自动吸附";
+                color: root.dirty ? #bfdbfe : #6e7681;
+                font-size: 11px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            if root.dirty : DarkButton {
+                label: "撤销";
+                clicked => { root.reset-layout(); }
+            }
+            if root.dirty : DarkButton {
+                label: "应用布局";
+                accent: true;
+                clicked => { root.apply-layout(); }
+            }
         }
     }
 }
 
 export component MainWindow inherits Window {
     title: "Display Rig";
-    width: 1080px;
-    height: 720px;
-    background: #14171c;
+    preferred-width: 1120px;
+    preferred-height: 740px;
+    min-width: 880px;
+    min-height: 580px;
+    background: #0d1117;
+
+    init => {
+        Palette.color-scheme = ColorScheme.dark;
+    }
 
     in property <[DisplayRow]> displays;
     in property <[TouchRow]> touches;
     in property <[PresetRow]> presets;
     in property <[LogRow]> logs;
+    in property <int> display-count: 0;
+    in property <int> touch-count: 0;
+    in property <int> preset-count: 0;
+    in property <int> log-count: 0;
+    in-out property <int> active-tab: 0;
+    in-out property <int> selected-display: 0;
+    in property <int> layout-min-x: 0;
+    in property <int> layout-min-y: 0;
+    in property <int> layout-span-w: 1920;
+    in property <int> layout-span-h: 1080;
+    in property <bool> layout-dirty: false;
+
     in property <string> status-text: "就绪";
+    in property <bool> status-error: false;
     in property <string> capabilities-text: "";
     in property <bool> busy: false;
     in-out property <bool> auto-repair: true;
     in-out property <bool> autostart: false;
-    // 能力矩阵映射:不支持的能力禁用对应控件,避免"看似可点但必然失败"(app-contracts 契约)。
     in property <bool> auto-repair-supported: false;
     in property <bool> autostart-supported: false;
     in property <bool> hotkeys-supported: false;
@@ -116,10 +431,14 @@ export component MainWindow inherits Window {
     in-out property <string> preset-name: "";
 
     callback refresh();
+    callback select-display(int);
     callback apply-mode(int, string);
     callback rotate(int, int);
+    callback set-scale(int, int);
     callback set-primary(int);
-    callback layout-changed(int, int, int);
+    callback layout-preview(int, int, int);
+    callback apply-staged-layout();
+    callback reset-staged-layout();
     callback bind-touch(int, string);
     callback unbind-touch(int);
     callback apply-preset(int);
@@ -128,210 +447,262 @@ export component MainWindow inherits Window {
     callback export-preset();
     callback set-autostart(bool);
     callback set-auto-repair(bool);
+    callback clear-logs();
     callback confirm-keep();
     callback confirm-revert();
     callback quit();
 
     VerticalLayout {
         padding: 16px;
-        spacing: 10px;
+        spacing: 12px;
 
+        // Header bar
         HorizontalLayout {
-            spacing: 10px;
+            spacing: 12px;
             Text {
                 text: "Display Rig";
-                color: #f4f6fa;
-                font-size: 24px;
+                color: #f0f6fc;
+                font-size: 20px;
                 font-weight: 700;
                 vertical-alignment: center;
             }
-            Rectangle { horizontal-stretch: 1; }
-            Text {
-                text: root.status-text;
-                color: #98a2b3;
-                vertical-alignment: center;
+            Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                background: #161b22;
+                border-width: 1px;
+                border-color: root.status-error ? #7f1d1d : #30363d;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: root.status-text;
+                        color: root.status-error ? #fca5a5 : #8b949e;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
             }
-            Button {
-                text: "刷新";
+            Rectangle { horizontal-stretch: 1; }
+            DarkButton {
+                label: root.busy ? "刷新中..." : "刷新";
                 enabled: !root.busy;
                 clicked => { root.refresh(); }
             }
         }
 
-        TabWidget {
-            Tab {
-                title: "显示器";
-                HorizontalLayout {
-                    spacing: 12px;
+        // Sleek segmented navigation bar
+        Rectangle {
+            height: 44px;
+            border-radius: 8px;
+            background: #161b22;
+            border-width: 1px;
+            border-color: #30363d;
 
-                    ScrollView {
-                        width: 55%;
-                        VerticalLayout {
-                            spacing: 10px;
-                            for row in root.displays : Rectangle {
-                                height: 148px;
-                                border-radius: 8px;
-                                background: #1d222a;
-                                border-width: 1px;
-                                border-color: #2a313c;
-
-                                VerticalLayout {
-                                    padding: 10px;
-                                    spacing: 6px;
-
-                                    Text {
-                                        text: row.name + "  (" + row.connector + ")";
-                                        color: #e6eaf0;
-                                        font-weight: 600;
-                                    }
-                                    Text {
-                                        text: "当前 " + row.mode + "   旋转 " + row.rotation + "   缩放 " + row.scale;
-                                        color: #98a2b3;
-                                        font-size: 12px;
-                                    }
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        ComboBox {
-                                            model: row.modes;
-                                            current-index: row.selected-mode;
-                                            enabled: row.can-write;
-                                            selected(value) => { root.apply-mode(row.index, value); }
-                                        }
-                                        Button {
-                                            text: "0°";
-                                            enabled: row.can-write;
-                                            clicked => { root.rotate(row.index, 0); }
-                                        }
-                                        Button {
-                                            text: "90°";
-                                            enabled: row.can-write;
-                                            clicked => { root.rotate(row.index, 90); }
-                                        }
-                                        Button {
-                                            text: "180°";
-                                            enabled: row.can-write;
-                                            clicked => { root.rotate(row.index, 180); }
-                                        }
-                                        Button {
-                                            text: "270°";
-                                            enabled: row.can-write;
-                                            clicked => { root.rotate(row.index, 270); }
-                                        }
-                                        Button {
-                                            text: "设为主屏";
-                                            enabled: row.can-write;
-                                            clicked => { root.set-primary(row.index); }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    LayoutCanvas {
-                        width: 45%;
-                        displays: root.displays;
-                        moved(index, x, y) => { root.layout-changed(index, x, y); }
-                    }
+            HorizontalLayout {
+                padding: 5px;
+                spacing: 6px;
+                NavTab {
+                    label: "显示器";
+                    count: root.display-count;
+                    active: root.active-tab == 0;
+                    clicked => { root.active-tab = 0; }
                 }
-            }
-
-            Tab {
-                title: "触控";
-                ScrollView {
-                    VerticalLayout {
-                        spacing: 10px;
-                        for row in root.touches : Rectangle {
-                            height: 104px;
-                            border-radius: 8px;
-                            background: #1d222a;
-
-                            VerticalLayout {
-                                padding: 10px;
-                                spacing: 6px;
-
-                                Text {
-                                    text: row.name + "   " + row.vendor + ":" + row.product;
-                                    color: #e6eaf0;
-                                }
-                                Text {
-                                    text: "状态 " + row.status + "   绑定 " + row.bound;
-                                    color: #98a2b3;
-                                    font-size: 12px;
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    ComboBox {
-                                        model: row.display-options;
-                                        current-index: row.bound-index;
-                                        enabled: row.can-write;
-                                        selected(value) => { root.bind-touch(row.index, value); }
-                                    }
-                                    Button {
-                                        text: "解绑";
-                                        enabled: row.can-write;
-                                        clicked => { root.unbind-touch(row.index); }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                NavTab {
+                    label: "触控";
+                    count: root.touch-count;
+                    active: root.active-tab == 1;
+                    clicked => { root.active-tab = 1; }
                 }
+                NavTab {
+                    label: "预设";
+                    count: root.preset-count;
+                    active: root.active-tab == 2;
+                    clicked => { root.active-tab = 2; }
+                }
+                NavTab {
+                    label: "设置";
+                    active: root.active-tab == 3;
+                    clicked => { root.active-tab = 3; }
+                }
+                NavTab {
+                    label: "日志";
+                    count: root.log-count;
+                    active: root.active-tab == 4;
+                    clicked => { root.active-tab = 4; }
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
+        }
 
-            Tab {
-                title: "预设";
+        // Tab 0: 显示器 & 布局画布
+        if root.active-tab == 0 : HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+
+            ScrollView {
+                horizontal-stretch: 11;
                 VerticalLayout {
-                    padding: 8px;
                     spacing: 10px;
+                    padding-right: 4px;
+                    alignment: start;
 
-                    HorizontalLayout {
-                        spacing: 8px;
-                        LineEdit {
-                            text <=> root.preset-name;
-                            placeholder-text: "预设名称";
-                        }
-                        Button {
-                            text: "保存当前";
-                            clicked => { root.save-preset(root.preset-name); }
-                        }
-                        Button {
-                            text: "导入";
-                            clicked => { root.import-preset(); }
-                        }
-                        Button {
-                            text: "导出";
-                            clicked => { root.export-preset(); }
-                        }
-                    }
+                    for row in root.displays : card := Rectangle {
+                        border-radius: 10px;
+                        background: #161b22;
+                        border-width: row.index == root.selected-display ? 1.5px : 1px;
+                        border-color: row.index == root.selected-display ? #3b82f6 : #30363d;
 
-                    ScrollView {
+                        TouchArea {
+                            clicked => { root.select-display(row.index); }
+                        }
+
                         VerticalLayout {
-                            spacing: 8px;
-                            for row in root.presets : Rectangle {
-                                height: 58px;
-                                border-radius: 6px;
-                                background: #1d222a;
+                            padding: 14px;
+                            spacing: 10px;
 
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    spacing: 8px;
+                            // Card title row
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: row.name;
+                                    color: #f0f6fc;
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    vertical-alignment: center;
+                                }
+                                if row.primary : Rectangle {
+                                    width: 40px;
+                                    height: 20px;
+                                    border-radius: 5px;
+                                    background: #1d4ed8;
                                     Text {
-                                        text: row.name;
-                                        color: #e6eaf0;
+                                        text: "主屏";
+                                        color: #ffffff;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
                                         vertical-alignment: center;
                                     }
-                                    Text {
-                                        text: row.summary;
-                                        color: #98a2b3;
-                                        font-size: 12px;
-                                        vertical-alignment: center;
-                                    }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    Button {
-                                        text: "应用";
-                                        clicked => { root.apply-preset(row.index); }
-                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: "逻辑 " + row.logical-size + " · (" + row.x + ", " + row.y + ")";
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            // Mode + Primary row
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: "模式";
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    width: 34px;
+                                    vertical-alignment: center;
+                                }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: row.modes;
+                                    current-index: row.selected-mode;
+                                    enabled: row.can-write;
+                                    selected(value) => { root.apply-mode(row.index, value); }
+                                }
+                                DarkButton {
+                                    label: row.primary ? "当前主屏" : "设为主屏";
+                                    enabled: row.can-write && !row.primary;
+                                    active: row.primary;
+                                    clicked => { root.set-primary(row.index); }
+                                }
+                            }
+
+                            // Rotation row
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: "旋转";
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    width: 34px;
+                                    vertical-alignment: center;
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "0°";
+                                    active: row.rotation-deg == 0;
+                                    enabled: row.can-write;
+                                    clicked => { root.rotate(row.index, 0); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "90°";
+                                    active: row.rotation-deg == 90;
+                                    enabled: row.can-write;
+                                    clicked => { root.rotate(row.index, 90); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "180°";
+                                    active: row.rotation-deg == 180;
+                                    enabled: row.can-write;
+                                    clicked => { root.rotate(row.index, 180); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "270°";
+                                    active: row.rotation-deg == 270;
+                                    enabled: row.can-write;
+                                    clicked => { root.rotate(row.index, 270); }
+                                }
+                            }
+
+                            // Scale row
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: "缩放";
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    width: 34px;
+                                    vertical-alignment: center;
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "100%";
+                                    active: abs(row.scale-percent - 100) <= 2;
+                                    enabled: row.can-write-scale;
+                                    clicked => { root.set-scale(row.index, 100); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "125%";
+                                    active: abs(row.scale-percent - 125) <= 2;
+                                    enabled: row.can-write-scale;
+                                    clicked => { root.set-scale(row.index, 125); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "150%";
+                                    active: abs(row.scale-percent - 150) <= 2;
+                                    enabled: row.can-write-scale;
+                                    clicked => { root.set-scale(row.index, 150); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "175%";
+                                    active: abs(row.scale-percent - 175) <= 5;
+                                    enabled: row.can-write-scale;
+                                    clicked => { root.set-scale(row.index, 175); }
+                                }
+                                DarkButton {
+                                    horizontal-stretch: 1;
+                                    label: "200%";
+                                    active: abs(row.scale-percent - 200) <= 2;
+                                    enabled: row.can-write-scale;
+                                    clicked => { root.set-scale(row.index, 200); }
                                 }
                             }
                         }
@@ -339,59 +710,363 @@ export component MainWindow inherits Window {
                 }
             }
 
-            Tab {
-                title: "设置";
-                VerticalLayout {
+            LayoutCanvas {
+                horizontal-stretch: 10;
+                displays: root.displays;
+                selected-index: root.selected-display;
+                min-x: root.layout-min-x;
+                min-y: root.layout-min-y;
+                span-w: root.layout-span-w;
+                span-h: root.layout-span-h;
+                dirty: root.layout-dirty;
+                select-display(idx) => { root.select-display(idx); }
+                preview-moved(idx, x, y) => { root.layout-preview(idx, x, y); }
+                apply-layout => { root.apply-staged-layout(); }
+                reset-layout => { root.reset-staged-layout(); }
+            }
+        }
+
+        // Tab 1: 触控绑定
+        if root.active-tab == 1 : ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                if root.touches.length == 0 : Rectangle {
+                    height: 90px;
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+                    Text {
+                        text: "未检测到触控设备";
+                        color: #6e7681;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                for row in root.touches : Rectangle {
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: row.name;
+                                color: #f0f6fc;
+                                font-size: 15px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                width: 52px;
+                                height: 20px;
+                                border-radius: 5px;
+                                background: row.status-code == 1 ? #14532d : row.status-code == 2 ? #713f12 : #21262d;
+                                border-width: 1px;
+                                border-color: row.status-code == 1 ? #22c55e66 : row.status-code == 2 ? #eab30866 : #30363d;
+                                Text {
+                                    text: row.status;
+                                    color: row.status-code == 1 ? #86efac : row.status-code == 2 ? #fde047 : #8b949e;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text {
+                                text: row.vendor + ":" + row.product;
+                                color: #6e7681;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "目标屏幕";
+                                color: #8b949e;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: row.display-options;
+                                current-index: row.bound-index;
+                                enabled: row.can-write;
+                                selected(value) => { root.bind-touch(row.index, value); }
+                            }
+                            DarkButton {
+                                label: "解除绑定";
+                                danger: true;
+                                enabled: row.can-write && row.bound-index >= 0;
+                                clicked => { root.unbind-touch(row.index); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tab 2: 预设
+        if root.active-tab == 2 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            Rectangle {
+                border-radius: 10px;
+                background: #161b22;
+                border-width: 1px;
+                border-color: #30363d;
+                HorizontalLayout {
                     padding: 12px;
+                    spacing: 8px;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.preset-name;
+                        placeholder-text: "输入预设名称（例如：双屏办公）";
+                    }
+                    DarkButton {
+                        label: "保存当前";
+                        accent: true;
+                        clicked => { root.save-preset(root.preset-name); }
+                    }
+                    DarkButton {
+                        label: "导入";
+                        clicked => { root.import-preset(); }
+                    }
+                    DarkButton {
+                        label: "导出";
+                        clicked => { root.export-preset(); }
+                    }
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    spacing: 8px;
+                    alignment: start;
+
+                    if root.presets.length == 0 : Rectangle {
+                        height: 90px;
+                        border-radius: 10px;
+                        background: #161b22;
+                        border-width: 1px;
+                        border-color: #30363d;
+                        Text {
+                            text: "尚未保存任何预设";
+                            color: #6e7681;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    for row in root.presets : Rectangle {
+                        height: 58px;
+                        border-radius: 8px;
+                        background: #161b22;
+                        border-width: 1px;
+                        border-color: #30363d;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+                            Text {
+                                text: row.name;
+                                color: #f0f6fc;
+                                font-size: 14px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: row.summary;
+                                color: #8b949e;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            DarkButton {
+                                label: "应用";
+                                accent: true;
+                                clicked => { root.apply-preset(row.index); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tab 3: 设置
+        if root.active-tab == 3 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+            alignment: start;
+
+            Rectangle {
+                border-radius: 10px;
+                background: #161b22;
+                border-width: 1px;
+                border-color: #30363d;
+                VerticalLayout {
+                    padding: 16px;
                     spacing: 12px;
 
                     CheckBox {
-                        text: "开机自启";
+                        text: "开机自启（以低内存托盘守护模式 --tray 启动）";
                         enabled: root.autostart-supported;
                         checked <=> root.autostart;
                         toggled => { root.set-autostart(root.autostart); }
                     }
                     CheckBox {
-                        text: "触控失效时自动修复";
+                        text: "触控绑定失效时自动修复";
                         enabled: root.auto-repair-supported;
                         checked <=> root.auto-repair;
                         toggled => { root.set-auto-repair(root.auto-repair); }
                     }
+                }
+            }
+
+            Rectangle {
+                border-radius: 10px;
+                background: #161b22;
+                border-width: 1px;
+                border-color: #30363d;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text {
+                        text: "当前后端能力矩阵";
+                        color: #f0f6fc;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
                     Text {
                         text: root.capabilities-text;
-                        color: #98a2b3;
+                        color: #8b949e;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
-                    // 热键说明只在能力矩阵报告可写时展示(Windows);不支持的平台不再显示误导文案。
                     if root.hotkeys-supported : Text {
-                        text: "Windows 热键：Ctrl+Alt+R 旋转主屏 90°；Ctrl+Alt+←/→ 旋转；Ctrl+Alt+1/2 应用预设；Ctrl+Alt+F 修复";
-                        color: #6b7280;
+                        text: "全局热键：Ctrl+Alt+R 旋转主屏 90° · Ctrl+Alt+←/→ 旋转 · Ctrl+Alt+1/2 应用预设 · Ctrl+Alt+F 修复";
+                        color: #6e7681;
                         font-size: 11px;
                         wrap: word-wrap;
-                    }
-                    Text {
-                        text: "UI: Slint 1.18 (Royalty-Free 2.0) · Based on TouchBind (MIT)";
-                        color: #6b7280;
-                        font-size: 11px;
-                        wrap: word-wrap;
-                    }
-                    Button {
-                        text: "退出";
-                        clicked => { root.quit(); }
                     }
                 }
             }
 
-            Tab {
-                title: "日志";
-                ScrollView {
+            HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: "Display Rig · Slint 1.18";
+                    color: #6e7681;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                DarkButton {
+                    label: "关闭窗口";
+                    clicked => { root.quit(); }
+                }
+            }
+        }
+
+        // Tab 4: 结构化日志
+        if root.active-tab == 4 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "运行日志（最新在顶部）";
+                    color: #8b949e;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                DarkButton {
+                    label: "清空日志";
+                    enabled: root.log-count > 0;
+                    clicked => { root.clear-logs(); }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 10px;
+                background: #0b0f14;
+                border-width: 1px;
+                border-color: #30363d;
+
+                if root.log-count == 0 : Text {
+                    text: "暂无日志记录";
+                    color: #6e7681;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                if root.log-count > 0 : ScrollView {
                     VerticalLayout {
-                        spacing: 2px;
-                        for row in root.logs : Text {
-                            text: row.text;
-                            color: #c8d0da;
-                            font-size: 12px;
+                        padding: 8px;
+                        spacing: 4px;
+                        alignment: start;
+
+                        for row in root.logs : Rectangle {
+                            border-radius: 6px;
+                            background: Math.mod(row.index, 2) == 0 ? #11161d : #0d1117;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                spacing: 10px;
+
+                                Text {
+                                    text: row.time;
+                                    color: #6e7681;
+                                    font-size: 11px;
+                                    width: 58px;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 38px;
+                                    height: 18px;
+                                    border-radius: 4px;
+                                    background: row.level == "错误" ? #7f1d1d : #1e3a5f;
+                                    Text {
+                                        text: row.level;
+                                        color: row.level == "错误" ? #fca5a5 : #93c5fd;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: row.text;
+                                    color: row.level == "错误" ? #fecaca : #c9d1d9;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                            }
                         }
                     }
                 }
@@ -399,41 +1074,52 @@ export component MainWindow inherits Window {
         }
     }
 
+    // Confirmation modal
     if root.confirm-visible : Rectangle {
-        background: #000000a0;
+        background: #000000b8;
+
+        TouchArea {}
 
         VerticalLayout {
             alignment: center;
-            spacing: 12px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 400px;
+                    border-radius: 12px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #3b82f6;
 
-            Rectangle {
-                width: 380px;
-                height: 170px;
-                border-radius: 10px;
-                background: #1d222a;
+                    VerticalLayout {
+                        padding: 22px;
+                        spacing: 14px;
 
-                VerticalLayout {
-                    padding: 20px;
-                    spacing: 12px;
-
-                    Text {
-                        text: "保留新的显示设置？";
-                        color: #f4f6fa;
-                        font-size: 18px;
-                    }
-                    Text {
-                        text: "将在 " + root.confirm-seconds + " 秒后自动还原";
-                        color: #98a2b3;
-                    }
-                    HorizontalLayout {
-                        spacing: 10px;
-                        Button {
-                            text: "保留";
-                            clicked => { root.confirm-keep(); }
+                        Text {
+                            text: "保留新的显示设置？";
+                            color: #f0f6fc;
+                            font-size: 18px;
+                            font-weight: 700;
                         }
-                        Button {
-                            text: "还原";
-                            clicked => { root.confirm-revert(); }
+                        Text {
+                            text: "将在 " + root.confirm-seconds + " 秒后自动还原到之前的配置。";
+                            color: #8b949e;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle { horizontal-stretch: 1; }
+                            DarkButton {
+                                label: "还原";
+                                danger: true;
+                                clicked => { root.confirm-revert(); }
+                            }
+                            DarkButton {
+                                label: "保留更改";
+                                accent: true;
+                                clicked => { root.confirm-keep(); }
+                            }
                         }
                     }
                 }

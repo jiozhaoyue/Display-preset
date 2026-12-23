@@ -1,11 +1,11 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Native cross-platform touchscreen-to-display binding, screen rotation & display preset manager",
   "homepage": "https://github.com/jiozhaoyue/Display-preset",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.0/DisplayRig-v0.3.0-windows-x86_64.zip"
+      "url": "https://github.com/jiozhaoyue/Display-preset/releases/download/v0.3.1/DisplayRig-v0.3.1-windows-x86_64.zip"
     }
   },
   "bin": "display-rig.exe",
