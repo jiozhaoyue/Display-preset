@@ -1,4 +1,0 @@
-{"file": ".trellis/tasks/10-31-macos-bootstrap/prd.md", "reason": "子任务验收标准"}
-{"file": ".trellis/tasks/10-23-multiplatform-rewrite/prd.md", "reason": "父任务 R8/R15 与非目标"}
-{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "质量检查标准"}
-{"file": ".trellis/spec/desktop/footprint.md", "reason": "体积预算回归门"}

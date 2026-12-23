@@ -12,7 +12,7 @@ pub fn desktop_entry(exe: &Path) -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=Display Rig\n\
-         Exec=\"{}\"\n\
+         Exec=\"{}\" --tray\n\
          X-GNOME-Autostart-enabled=true\n",
         exe.display()
     )
@@ -38,7 +38,7 @@ pub fn set_enabled(enable: bool) -> Result<(), String> {
             .map_err(|error| format!("获取可执行文件路径失败: {error}"))?
             .to_string_lossy()
             .to_string();
-        let task_run = format!("\"{exe}\"");
+        let task_run = format!("\"{exe}\" --tray");
         let output = task()
             .args([
                 "/Create",
@@ -144,7 +144,7 @@ mod tests {
         assert!(entry.starts_with("[Desktop Entry]\n"));
         assert!(entry.contains("Type=Application\n"));
         assert!(entry.contains("Name=Display Rig\n"));
-        assert!(entry.contains("Exec=\"/opt/display-rig/display-rig\"\n"));
+        assert!(entry.contains("Exec=\"/opt/display-rig/display-rig\" --tray\n"));
         assert!(entry.contains("X-GNOME-Autostart-enabled=true\n"));
     }
 }

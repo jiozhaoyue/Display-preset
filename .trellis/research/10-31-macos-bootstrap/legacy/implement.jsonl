@@ -1,6 +1,0 @@
-{"file": ".trellis/tasks/10-23-multiplatform-rewrite/design.md", "reason": "父任务技术设计:分层、Platform trait 与能力矩阵语义、unsupported 降级路径"}
-{"file": ".trellis/tasks/10-23-multiplatform-rewrite/prd.md", "reason": "父任务 PRD:R8 能力如实、R15 预算守恒、非 Web 红线"}
-{"file": ".trellis/spec/backend/error-handling.md", "reason": "CoreError 与退出码映射:Unsupported 必须落退出码 3"}
-{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "测试与真机矩阵要求"}
-{"file": ".trellis/spec/desktop/app-contracts.md", "reason": "配置兼容与命令闭环契约,macOS 引导不得破坏"}
-{"file": ".trellis/spec/desktop/footprint.md", "reason": "R15 预算与依赖特性契约:macOS 引导不得使 Windows/Linux 产物退化"}

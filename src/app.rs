@@ -135,6 +135,10 @@ impl AppService {
         self.events.try_recv().ok()
     }
 
+    pub fn recv_timeout(&self, timeout: Duration) -> Option<Event> {
+        self.events.recv_timeout(timeout).ok()
+    }
+
     pub fn confirm(&self, choice: ConfirmChoice) {
         if let Some(sender) = self.confirm.lock().expect("confirm lock").take() {
             let _ = sender.send(choice);

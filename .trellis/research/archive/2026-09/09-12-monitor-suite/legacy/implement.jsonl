@@ -1,5 +1,0 @@
-{"file": ".trellis/tasks/09-12-monitor-suite/prd.md", "reason": "需求、约束与验收标准(AC1-AC9),实现以它为准"}
-{"file": ".trellis/tasks/09-12-monitor-suite/design.md", "reason": "技术设计:trait/配置/命令/热键/UI/缩放spike 分层方案"}
-{"file": ".trellis/tasks/09-12-monitor-suite/implement.md", "reason": "分步执行清单与验证命令,按序推进"}
-{"file": ".trellis/tasks/09-12-monitor-suite/research-display-api.md", "reason": "竞品调研结论(不删功能)、PowerToys UIPI 根因、缩放 spike 线索"}
-{"file": "touchbind/README.md", "reason": "现有功能契约与架构说明(平台能力矩阵、开发验证命令)"}

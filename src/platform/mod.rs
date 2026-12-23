@@ -27,7 +27,12 @@ pub fn try_single_instance() -> bool {
     windows_runtime::try_single_instance()
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub fn try_single_instance() -> bool {
+    linux::ipc::try_single_instance()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn try_single_instance() -> bool {
     true
 }
@@ -38,8 +43,33 @@ pub fn notify_existing_instance() -> bool {
     windows_runtime::notify_show_panel()
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
 pub fn notify_existing_instance() -> bool {
+    linux::ipc::notify_show()
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub fn notify_existing_instance() -> bool {
+    false
+}
+
+/// 通知守护进程重新加载配置与预设。
+#[cfg(target_os = "linux")]
+pub fn notify_daemon_reload() {
+    let _ = linux::ipc::send_signal("RELOAD");
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn notify_daemon_reload() {}
+
+/// 检查后台守护进程是否已在运行。
+#[cfg(target_os = "linux")]
+pub fn is_daemon_running() -> bool {
+    linux::ipc::is_daemon_running()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn is_daemon_running() -> bool {
     false
 }
 
@@ -49,8 +79,35 @@ pub fn spawn_show_listener(on_show: impl Fn() + Send + 'static) {
     let _ = windows_runtime::spawn_show_panel_listener(on_show);
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "linux")]
+pub fn spawn_show_listener(on_show: impl Fn() + Send + 'static) {
+    linux::ipc::spawn_listener(move |_| on_show());
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
 pub fn spawn_show_listener(_on_show: impl Fn() + Send + 'static) {}
+
+/// 守护进程监听通用 IPC 信号（SHOW / RELOAD / QUIT）。
+#[cfg(target_os = "linux")]
+pub fn spawn_ipc_listener(on_signal: impl Fn(&str) + Send + 'static) {
+    linux::ipc::spawn_listener(on_signal);
+}
+
+#[cfg(target_os = "windows")]
+pub fn spawn_ipc_listener(on_signal: impl Fn(&str) + Send + 'static) {
+    let _ = windows_runtime::spawn_show_panel_listener(move || on_signal("SHOW"));
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub fn spawn_ipc_listener(_on_signal: impl Fn(&str) + Send + 'static) {}
+
+#[cfg(target_os = "linux")]
+pub fn cleanup_ipc() {
+    linux::ipc::cleanup_socket();
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn cleanup_ipc() {}
 
 /// Returns the backend for the current OS and session.
 ///

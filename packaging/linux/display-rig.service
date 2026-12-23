@@ -1,0 +1,15 @@
+[Unit]
+Description=Display Rig - Touchscreen Binding & Screen Rotation Daemon
+Documentation=https://github.com/jiozhaoyue/Display-preset
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/display-rig --tray
+Restart=on-failure
+RestartSec=3
+MemoryHigh=20M
+
+[Install]
+WantedBy=graphical-session.target

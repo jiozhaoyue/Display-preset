@@ -1,3 +1,0 @@
-{"file": ".trellis/tasks/09-12-monitor-suite/prd.md", "reason": "对照 AC1-AC9 逐条验收"}
-{"file": ".trellis/tasks/09-12-monitor-suite/design.md", "reason": "校验实现是否符合分层设计与兼容性约束"}
-{"file": "touchbind/README.md", "reason": "确认文档与实际行为一致"}

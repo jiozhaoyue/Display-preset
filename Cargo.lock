@@ -1058,11 +1058,12 @@ dependencies = [
 
 [[package]]
 name = "display-rig"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "crossbeam-channel",
  "directories",
  "env_logger",
+ "ksni",
  "log",
  "rfd",
  "serde",

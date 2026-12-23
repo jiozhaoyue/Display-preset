@@ -1,10 +1,8 @@
 //! KDE Wayland 命令输出的纯解析逻辑。
 //!
-//! - `kscreen-doctor -o`:显示器列表、模式、几何、缩放、旋转
-//! - `busctl --user tree/get-property`:KWin InputDevice 对象与属性
-//! - `/proc/bus/input/devices`:eventN ↔ VID/PID/名称
-//!
-//! 这些函数不依赖 D-Bus 或子进程,可在所有平台单测。
+//! - `kscreen-doctor -o`: 显示器列表、模式、几何、缩放、旋转（自动剥离 Plasma 6 ANSI 颜色码与 UUID）
+//! - `busctl --user tree/get-property`: KWin InputDevice 对象与属性
+//! - `/proc/bus/input/devices`: eventN ↔ VID/PID/名称
 
 use std::collections::HashMap;
 
@@ -20,6 +18,7 @@ pub struct KscreenMode {
 #[derive(Debug, Clone, PartialEq)]
 pub struct KscreenOutput {
     pub name: String,
+    pub uuid: Option<String>,
     pub enabled: bool,
     pub connected: bool,
     pub primary: bool,
@@ -64,7 +63,7 @@ impl KscreenOutput {
                 connector: self.name.clone(),
                 edid_vendor: None,
                 edid_product: Some(self.name.clone()),
-                edid_serial: None,
+                edid_serial: self.uuid,
                 interface_path: None,
             },
             name: self.name,
@@ -79,23 +78,46 @@ impl KscreenOutput {
     }
 }
 
+/// 剥离 ANSI CSI 转义序列（如 Plasma 6 `kscreen-doctor -o` 输出的 `\x1b[01;32m`）。
+pub fn strip_ansi(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' && chars.peek() == Some(&'[') {
+            chars.next();
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 pub fn parse_kscreen_output(text: &str) -> Vec<KscreenOutput> {
+    let clean = strip_ansi(text);
     let mut out = Vec::new();
     let mut current: Option<KscreenOutput> = None;
 
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("Output: ") {
+    for line in clean.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("Output:") {
             if let Some(done) = current.take() {
                 out.push(done);
             }
-            let name = rest
-                .split_once(' ')
-                .map(|(_, name)| name)
-                .unwrap_or(rest)
-                .trim()
-                .to_string();
+            let mut parts = rest.split_whitespace();
+            let _index = parts.next();
+            let name = parts.next().unwrap_or("").to_string();
+            let uuid = parts.next().map(str::to_string);
+            if name.is_empty() {
+                continue;
+            }
             current = Some(KscreenOutput {
                 name,
+                uuid,
                 enabled: false,
                 connected: false,
                 primary: false,
@@ -110,27 +132,26 @@ pub fn parse_kscreen_output(text: &str) -> Vec<KscreenOutput> {
         let Some(output) = current.as_mut() else {
             continue;
         };
-        let line = line.trim();
 
-        match line {
+        match trimmed {
             "enabled" => output.enabled = true,
             "disabled" => output.enabled = false,
             "connected" => output.connected = true,
             "disconnected" => output.connected = false,
             _ => {
-                if let Some(rest) = line.strip_prefix("priority ") {
+                if let Some(rest) = trimmed.strip_prefix("priority ") {
                     output.primary = rest.trim() == "1";
-                } else if let Some(rest) = line.strip_prefix("Modes:") {
+                } else if let Some(rest) = trimmed.strip_prefix("Modes:") {
                     output.modes = parse_modes(rest);
-                } else if let Some(rest) = line.strip_prefix("Geometry:") {
+                } else if let Some(rest) = trimmed.strip_prefix("Geometry:") {
                     if let Some(geometry) = parse_geometry(rest.trim()) {
                         output.geometry = geometry;
                     }
-                } else if let Some(rest) = line.strip_prefix("Scale:") {
+                } else if let Some(rest) = trimmed.strip_prefix("Scale:") {
                     if let Ok(scale) = rest.trim().parse::<f32>() {
                         output.scale = scale;
                     }
-                } else if let Some(rest) = line.strip_prefix("Rotation:") {
+                } else if let Some(rest) = trimmed.strip_prefix("Rotation:") {
                     output.rotation = parse_rotation(rest.trim());
                 }
             }
@@ -185,7 +206,7 @@ fn parse_geometry(rest: &str) -> Option<Geometry> {
     })
 }
 
-/// KScreen Rotation:none=1, left=2, inverted=4, right=8。
+/// KScreen Rotation: none=1, left=2, inverted=4, right=8。
 fn parse_rotation(value: &str) -> Rotation {
     match value {
         "1" | "normal" | "none" => Rotation::R0,
@@ -212,12 +233,22 @@ pub fn parse_kwin_paths(tree: &str) -> Vec<String> {
     paths
 }
 
-/// 解析 `busctl get-property ...` 的字符串输出:`s "HDMI-A-1"`。
+/// 解析 `busctl get-property ...` 的字符串输出: `s "HDMI-A-1"`。
 pub fn parse_busctl_string(output: &str) -> Option<String> {
     let rest = output.trim().strip_prefix('s')?.trim();
     let rest = rest.strip_prefix('"')?;
     let end = rest.find('"')?;
     Some(rest[..end].to_string())
+}
+
+/// 解析 `busctl get-property ...` 的布尔输出: `b true` / `b false`。
+pub fn parse_busctl_bool(output: &str) -> Option<bool> {
+    let rest = output.trim().strip_prefix('b')?.trim();
+    match rest {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -227,7 +258,7 @@ pub struct ProcInputDevice {
     pub name: String,
 }
 
-/// 解析 `/proc/bus/input/devices`,返回 `eventN` → 设备信息。
+/// 解析 `/proc/bus/input/devices`, 返回 `eventN` → 设备信息。
 pub fn parse_proc_input_devices(text: &str) -> HashMap<String, ProcInputDevice> {
     let mut out = HashMap::new();
     let mut vendor = String::new();
@@ -292,6 +323,25 @@ Output: 3 HDMI-A-2
 \tdisconnected
 ";
 
+    const KSCREEN_PLASMA6_ANSI: &str = "\
+\x1b[01;32mOutput: \x1b[0;0m1 HDMI-A-1 432dd1f4-cf82-4f90-9d5b-e8258c365877
+\t\x1b[01;32menabled\x1b[0;0m
+\t\x1b[01;32mconnected\x1b[0;0m
+\t\x1b[01;32mpriority 2\x1b[0;0m
+\t\x1b[01;34mModes: \x1b[0;0m 1:\x1b[01;32m1080x2160@60.00*\x1b[0;0m!
+\x1b[01;33m\tGeometry: \x1b[0;0m0,1271 1440x720
+\x1b[01;33m\tScale: \x1b[0;0m1.5
+\x1b[01;33m\tRotation: \x1b[0;0m8
+\x1b[01;32mOutput: \x1b[0;0m2 DP-1 e7fb5f08-a855-4b01-a2e0-a38c1d51e430
+\t\x1b[01;32menabled\x1b[0;0m
+\t\x1b[01;32mconnected\x1b[0;0m
+\t\x1b[01;32mpriority 1\x1b[0;0m
+\t\x1b[01;34mModes: \x1b[0;0m 2:3840x2160@60.00! 3:\x1b[01;32m3840x2160@120.00*\x1b[0;0m
+\x1b[01;33m\tGeometry: \x1b[0;0m0,0 2259x1271
+\x1b[01;33m\tScale: \x1b[0;0m1.7
+\x1b[01;33m\tRotation: \x1b[0;0m1
+";
+
     #[test]
     fn parses_kscreen_outputs() {
         let outputs = parse_kscreen_output(KSCREEN);
@@ -315,6 +365,31 @@ Output: 3 HDMI-A-2
     }
 
     #[test]
+    fn parses_kscreen_plasma6_ansi_with_uuid() {
+        let outputs = parse_kscreen_output(KSCREEN_PLASMA6_ANSI);
+        assert_eq!(outputs.len(), 2);
+
+        let hdmi = &outputs[0];
+        assert_eq!(hdmi.name, "HDMI-A-1");
+        assert_eq!(
+            hdmi.uuid.as_deref(),
+            Some("432dd1f4-cf82-4f90-9d5b-e8258c365877")
+        );
+        assert!(hdmi.enabled && hdmi.connected && !hdmi.primary);
+        assert_eq!(hdmi.current_mode(), Mode::new(1080, 2160, 60.0));
+        assert_eq!(hdmi.geometry, Geometry { x: 0, y: 1271 });
+        assert!((hdmi.scale - 1.5).abs() < f32::EPSILON);
+        assert_eq!(hdmi.rotation, Rotation::R270);
+
+        let dp = &outputs[1];
+        assert_eq!(dp.name, "DP-1");
+        assert!(dp.primary);
+        assert_eq!(dp.current_mode(), Mode::new(3840, 2160, 120.0));
+        assert!((dp.scale - 1.7).abs() < f32::EPSILON);
+        assert_eq!(dp.rotation, Rotation::R0);
+    }
+
+    #[test]
     fn parses_kwin_object_paths() {
         let tree = "\
 └─/org/kde/KWin
@@ -334,13 +409,16 @@ Output: 3 HDMI-A-2
     }
 
     #[test]
-    fn parses_busctl_strings() {
+    fn parses_busctl_strings_and_bools() {
         assert_eq!(
             parse_busctl_string("s \"ELAN Touchscreen\"\n"),
             Some("ELAN Touchscreen".to_string())
         );
         assert_eq!(parse_busctl_string("s \"\"\n"), Some(String::new()));
         assert_eq!(parse_busctl_string("u 1234\n"), None);
+        assert_eq!(parse_busctl_bool("b true\n"), Some(true));
+        assert_eq!(parse_busctl_bool("b false\n"), Some(false));
+        assert_eq!(parse_busctl_bool("s \"true\"\n"), None);
     }
 
     #[test]

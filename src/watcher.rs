@@ -14,7 +14,7 @@ use crate::core::model::{Display, TouchDevice};
 use crate::platform::{Platform, PlatformEvent};
 
 /// 轮询间隔。拓扑变化不是实时性要求极高的场景,2 秒足以覆盖热插拔。
-pub const POLL_INTERVAL: Duration = Duration::from_secs(2);
+pub const POLL_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 显示部分签名:连接名、启用状态、主屏标志、旋转角度、缩放、几何位置、当前模式。
 fn display_signature(displays: &[Display]) -> String {

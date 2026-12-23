@@ -1,8 +1,0 @@
-{"file": ".trellis/tasks/10-23-multiplatform-rewrite/design.md", "reason": "技术设计：分层、平台能力矩阵、各后端实现路径、风险与回滚"}
-{"file": ".trellis/tasks/10-23-multiplatform-rewrite/research/platform-matrix.md", "reason": "平台命令/API 与来源，实现时必须对照"}
-{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据流检查"}
-{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "优先复用 touchbind 的纯逻辑"}
-{"file": ".trellis/spec/backend/index.md", "reason": "后端模块边界与核心原则"}
-{"file": ".trellis/spec/backend/error-handling.md", "reason": "CoreError 与退出码"}
-{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "测试与真机矩阵"}
-{"file": ".trellis/spec/frontend/index.md", "reason": "Slint UI 约定"}

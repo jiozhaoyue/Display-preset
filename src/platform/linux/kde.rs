@@ -1,4 +1,4 @@
-//! KDE Plasma Wayland 后端:显示走 `kscreen-doctor`,触控走 KWin D-Bus。
+//! KDE Plasma Wayland 后端: 显示走 `kscreen-doctor`, 触控走 KWin D-Bus。
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -47,7 +47,6 @@ impl KdePlatform {
             Err(CoreError::Unsupported(_)) => Err(CoreError::Unsupported(
                 "busctl 不可用；KDE Wayland 触控映射需要 systemd/busctl".to_string(),
             )),
-            // KWin 尚未注册对象或 tree 失败:退回暴力枚举,逐个查询失败会被跳过。
             Err(_) => Ok(fallback_kwin_paths()),
         }
     }
@@ -67,6 +66,23 @@ impl KdePlatform {
         )
         .ok()?;
         kde_parse::parse_busctl_string(&output)
+    }
+
+    fn busctl_get_bool(&self, path: &str, property: &str) -> Option<bool> {
+        let output = run_command(
+            "busctl",
+            &[
+                "--user",
+                "get-property",
+                KWIN_SERVICE,
+                path,
+                INPUT_INTERFACE,
+                property,
+            ],
+            TIMEOUT,
+        )
+        .ok()?;
+        kde_parse::parse_busctl_bool(&output)
     }
 
     fn busctl_set_string(&self, path: &str, property: &str, value: &str) -> Result<()> {
@@ -124,11 +140,10 @@ impl Platform for KdePlatform {
         capabilities.layout = Access::ReadWrite;
         capabilities.touch_binding = Access::ReadWrite;
         capabilities.touch_auto_repair = Access::ReadWrite;
-        // XDG autostart 与桌面无关，Linux 后端统一可写。
         capabilities.autostart = Access::ReadWrite;
         capabilities.notes = vec![
             "KDE Wayland：显示操作通过 kscreen-doctor，触控映射通过 KWin D-Bus".to_string(),
-            "注销后 KWin 会重置触控 outputName，需要应用重新应用".to_string(),
+            "注销后 KWin 会重置触控 outputName，后台守护自动重放绑定".to_string(),
         ];
         capabilities
     }
@@ -221,20 +236,40 @@ impl Platform for KdePlatform {
                 .map(|text| kde_parse::parse_proc_input_devices(&text))
                 .unwrap_or_default();
 
-        let mut out = Vec::new();
-        for path in self.kwin_paths()? {
-            let Some(name) = self.busctl_get_string(&path, "name") else {
-                continue;
-            };
-            if !is_touchscreen_name(&name) {
-                continue;
-            }
+        // 优先用 /proc/bus/input/devices 预筛候选触控 eventN，避免每轮轮询对全部键鼠 fork busctl。
+        let fast_candidates: Vec<String> = proc_map
+            .iter()
+            .filter(|(_, info)| is_touchscreen_name(&info.name))
+            .map(|(event, _)| format!("/org/kde/KWin/InputDevice/{event}"))
+            .collect();
 
+        let paths = if fast_candidates.is_empty() {
+            self.kwin_paths()?
+        } else {
+            fast_candidates
+        };
+
+        let mut out = Vec::new();
+        for path in paths {
+            let is_touch = self.busctl_get_bool(&path, "touch").unwrap_or(false);
+            let kwin_name = self.busctl_get_string(&path, "name");
             let event = path.rsplit('/').next().unwrap_or("").to_string();
             let info = proc_map.get(&event);
-            let output_name = self
-                .busctl_get_string(&path, "outputName")
-                .unwrap_or_default();
+
+            let effective_name = kwin_name
+                .clone()
+                .filter(|n| !n.is_empty())
+                .or_else(|| info.map(|entry| entry.name.clone()))
+                .unwrap_or_else(|| event.clone());
+
+            if !is_touch && !is_touchscreen_name(&effective_name) {
+                continue;
+            }
+            // 若 KWin 对象不存在（如 /proc 残留），busctl get-property outputName 会返回 None。
+            let Some(output_name) = self.busctl_get_string(&path, "outputName") else {
+                continue;
+            };
+
             let bound_display = if output_name.is_empty() {
                 None
             } else {
@@ -249,11 +284,7 @@ impl Platform for KdePlatform {
                 id: TouchDeviceId {
                     vendor_id: info.map(|entry| entry.vendor.clone()).unwrap_or_default(),
                     product_id: info.map(|entry| entry.product.clone()).unwrap_or_default(),
-                    name: if name.is_empty() {
-                        info.map(|entry| entry.name.clone()).unwrap_or(event)
-                    } else {
-                        name
-                    },
+                    name: effective_name,
                     path: Some(format!("kwin:{path}")),
                 },
                 bound_display,

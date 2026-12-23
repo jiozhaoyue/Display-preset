@@ -5,10 +5,10 @@
 #define MyAppName "Display Rig"
 #define MyAppPublisher "jiozhaoyue"
 #define MyAppExeName "display-rig.exe"
-#define MyAppURL "https://github.com/jiozhaoyue/display-rig"
+#define MyAppURL "https://github.com/jiozhaoyue/Display-preset"
 
 #ifndef MyAppVersion
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.3.0"
 #endif
 
 [Setup]

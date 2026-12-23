@@ -1,0 +1,40 @@
+# Maintainer: jiozhaoyue <jiozhaoyue@users.noreply.github.com>
+pkgname=display-rig
+pkgver=0.3.0
+pkgrel=1
+pkgdesc="Native cross-platform touchscreen-to-display binding, screen rotation & display preset manager"
+arch=('x86_64')
+url="https://github.com/jiozhaoyue/Display-preset"
+license=('MIT')
+depends=('fontconfig' 'freetype2' 'libxkbcommon' 'libxkbcommon-x11' 'libglvnd' 'wayland')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'kscreen: KDE Plasma Wayland display control (kscreen-doctor)'
+  'xorg-xrandr: X11 display control'
+  'xorg-xinput: X11 touchscreen binding'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "Display-preset-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "Display-preset-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+package() {
+  cd "Display-preset-${pkgver}"
+  install -Dm755 "target/release/display-rig" "${pkgdir}/usr/bin/display-rig"
+  install -Dm644 "packaging/linux/display-rig.desktop" "${pkgdir}/usr/share/applications/display-rig.desktop"
+  install -Dm644 "packaging/linux/display-rig.service" "${pkgdir}/usr/lib/systemd/user/display-rig.service"
+  install -Dm644 "assets/tray.png" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/display-rig.png"
+  install -Dm644 "LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "NOTICE" "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

@@ -1,18 +1,16 @@
-//! Linux 平台:X11 后端与纯解析器。
-//!
-//! `parse` 不依赖 FFI/子进程,可在所有平台单测;`x11` 只经 `run_command`
-//! 调用 `xrandr` / `xinput`,不链接任何 X11 库。
+//! Linux 平台: X11 与 Wayland 多桌面后端、纯解析器与 Unix IPC。
 
 pub mod gnome_parse;
 pub mod kde_parse;
 pub mod parse;
 pub mod wlroots_parse;
 
-// 未识别会话的兜底后端移至 `platform::unsupported`,与 macOS 引导版共用。
 #[cfg(target_os = "linux")]
 pub mod gnome;
 #[cfg(target_os = "linux")]
 pub mod hyprland;
+#[cfg(target_os = "linux")]
+pub mod ipc;
 #[cfg(target_os = "linux")]
 pub mod kde;
 #[cfg(target_os = "linux")]
@@ -20,10 +18,18 @@ pub mod sway;
 #[cfg(target_os = "linux")]
 pub mod x11;
 
+#[cfg(target_os = "linux")]
+fn has_kwin_dbus() -> bool {
+    std::process::Command::new("busctl")
+        .args(["--user", "status", "org.kde.KWin"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
 /// 根据会话环境选择 Linux 后端。
-///
-/// X11 走 xrandr/xinput；Wayland 按桌面分别走 KDE / GNOME / wlroots，
-/// 未识别的桌面返回明确不支持的只读后端。
 #[cfg(target_os = "linux")]
 pub fn detect() -> Box<dyn crate::platform::Platform> {
     use crate::platform::unsupported::UnsupportedPlatform;
@@ -42,7 +48,10 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
         let desktop = std::env::var("XDG_CURRENT_DESKTOP")
             .unwrap_or_default()
             .to_ascii_uppercase();
-        if desktop.contains("KDE") {
+        if desktop.contains("KDE")
+            || std::env::var_os("KDE_FULL_SESSION").is_some()
+            || (desktop.is_empty() && has_kwin_dbus())
+        {
             Box::new(kde::KdePlatform::new())
         } else if desktop.contains("GNOME") {
             Box::new(gnome::GnomePlatform::new())
@@ -62,6 +71,8 @@ pub fn detect() -> Box<dyn crate::platform::Platform> {
         }
     } else if x11 {
         Box::new(x11::X11Platform::new())
+    } else if has_kwin_dbus() {
+        Box::new(kde::KdePlatform::new())
     } else {
         Box::new(
             UnsupportedPlatform::new(

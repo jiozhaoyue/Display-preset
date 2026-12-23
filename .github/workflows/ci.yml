@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
   windows:
@@ -22,23 +26,10 @@ jobs:
         run: cargo test --all
       - name: Build release
         run: cargo build --release
-      - name: Package portable zip
-        shell: pwsh
+      - name: CLI smoke
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Force -Path target/release/display-rig.exe,NOTICE,LICENSE,docs/build.md -DestinationPath dist/DisplayRig-windows-x86_64.zip
-      - name: Install Inno Setup
-        run: choco install innosetup -y --no-progress
-      - name: Build installer
-        shell: pwsh
-        run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.1.0 packaging/windows/display-rig.iss
-      - uses: actions/upload-artifact@v4
-        with:
-          name: display-rig-windows
-          path: |
-            dist/*.zip
-            dist/*.exe
+          ./target/release/display-rig.exe --version
+          ./target/release/display-rig.exe --capabilities --json
 
   linux:
     runs-on: ubuntu-latest
@@ -51,11 +42,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config \
-            libxkbcommon-dev libxkbcommon-x11-dev \
-            libfontconfig1-dev libfreetype6-dev \
-            libgl1-mesa-dev libwayland-dev
+          sudo apt-get install -y --no-install-recommends             build-essential pkg-config             libxkbcommon-dev libxkbcommon-x11-dev             libfontconfig1-dev libfreetype6-dev             libgl1-mesa-dev libwayland-dev
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
@@ -64,16 +51,11 @@ jobs:
         run: cargo test --all
       - name: Build release
         run: cargo build --release
-      - name: Package portable tar.gz
-        run: bash packaging/linux/package.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: display-rig-linux
-          path: dist/*.tar.gz
+      - name: CLI smoke
+        run: |
+          ./target/release/display-rig --version
+          ./target/release/display-rig --capabilities --json
 
-  # macOS 引导门(v1.1,子任务 macos-bootstrap):编译 + 测试 + CLI 冒烟。
-  # 只发布未签名的便携 tar.gz(aarch64);不做 dmg / codesign / 公证,
-  # 理由见 docs/build.md 与 docs/known-limitations.md。
   macos:
     runs-on: macos-latest
     steps:
@@ -90,18 +72,7 @@ jobs:
         run: cargo test --all
       - name: Build release
         run: cargo build --release
-      - name: CLI smoke (read-only)
+      - name: CLI smoke
         run: |
           ./target/release/display-rig --version
           ./target/release/display-rig --capabilities --json
-      - name: Package portable tar.gz (unsigned)
-        run: |
-          mkdir -p dist
-          cp target/release/display-rig dist/
-          cp NOTICE LICENSE docs/build.md dist/
-          tar -czf dist/DisplayRig-macos-aarch64.tar.gz -C dist display-rig NOTICE LICENSE build.md
-          rm dist/display-rig dist/NOTICE dist/LICENSE dist/build.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: display-rig-macos
-          path: dist/*.tar.gz
