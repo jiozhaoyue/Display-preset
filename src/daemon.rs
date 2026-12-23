@@ -7,7 +7,6 @@ use std::process::{Child, Command as ProcessCommand};
 use std::sync::{Arc, Mutex};
 
 use crate::app::{AppService, Command, Event};
-use crate::core::model::Rotation;
 use crate::core::preset::Preset;
 
 #[derive(Clone, Default)]
@@ -85,6 +84,7 @@ pub fn run() {
 
 #[cfg(target_os = "linux")]
 fn run_linux_tray(service: AppService, state: SharedDaemonState) {
+    use crate::core::model::Rotation;
     use ksni::blocking::TrayMethods;
     use ksni::menu::{StandardItem, SubMenu};
     use ksni::{MenuItem, ToolTip, Tray};

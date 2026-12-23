@@ -15,6 +15,7 @@ mod store;
 mod ui;
 mod watcher;
 
+#[cfg(target_os = "linux")]
 fn spawn_background_daemon() {
     if platform::is_daemon_running() {
         return;
