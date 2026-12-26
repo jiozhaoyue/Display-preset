@@ -21,7 +21,9 @@ pub fn socket_path() -> PathBuf {
 pub fn try_single_instance() -> bool {
     let path = socket_path();
     if path.exists() {
-        if UnixStream::connect(&path).is_ok() {
+        if let Ok(mut stream) = UnixStream::connect(&path) {
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+            let _ = stream.write_all(b"PING");
             return false;
         }
         let _ = std::fs::remove_file(&path);
@@ -52,7 +54,12 @@ pub fn notify_show() -> bool {
 }
 
 pub fn is_daemon_running() -> bool {
-    UnixStream::connect(socket_path()).is_ok()
+    if let Ok(mut stream) = UnixStream::connect(socket_path()) {
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+        let _ = stream.write_all(b"PING");
+        return true;
+    }
+    false
 }
 
 /// 在后台线程监听 IPC 指令。
@@ -68,11 +75,10 @@ pub fn spawn_listener(on_signal: impl Fn(&str) + Send + 'static) {
             let mut buf = [0u8; 64];
             let n = stream.read(&mut buf).unwrap_or(0);
             let msg = String::from_utf8_lossy(&buf[..n]).trim().to_string();
-            if msg.is_empty() {
-                on_signal("SHOW");
-            } else {
-                on_signal(&msg);
+            if msg.is_empty() || msg == "PING" {
+                continue;
             }
+            on_signal(&msg);
         }
     });
 }

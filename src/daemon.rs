@@ -66,6 +66,7 @@ pub fn run() {
         let state = state.clone();
         let service = service.clone();
         crate::platform::spawn_ipc_listener(move |signal| match signal {
+            "PING" | "" => {}
             "RELOAD" => service.send(Command::ReloadConfig),
             "QUIT" => {
                 state.kill_gui();
@@ -73,11 +74,12 @@ pub fn run() {
                 crate::platform::cleanup_ipc();
                 std::process::exit(0);
             }
+            "SHOW" => state.open_gui(None),
             s if s.starts_with("SHOW:") => {
                 let tab = s.trim_start_matches("SHOW:");
                 state.open_gui(Some(tab));
             }
-            _ => state.open_gui(None),
+            _ => {}
         });
     }
 
