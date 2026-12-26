@@ -1,9 +1,10 @@
 //! 后台服务:UI 与平台后端之间的命令/事件通道。
 //!
 //! UI 线程只发命令、收事件;所有系统调用都在 worker 线程执行。
-//! 显示模式/布局变更走 `ApplyPlan` 的 15 秒确认与回滚。
+//! 显示模式/布局变更走 `ApplyPlan` 的可配置确认与回滚。
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -19,12 +20,13 @@ use crate::core::plan::{execute, PlanOps, PlanOutcome};
 use crate::core::preset::{Preset, TouchTarget};
 use crate::core::touch::{self, RepairAction};
 use crate::platform::{platform, Platform, PlatformEvent};
-use crate::store::{Config, Store};
+use crate::store::{Config, Store, STARTUP_PRESET_LAST};
 use crate::watcher;
 
 #[derive(Debug, Clone)]
 pub enum Command {
     Refresh,
+    ReloadConfig,
     ApplyMode(DisplayId, Mode),
     Rotate(DisplayId, Rotation),
     RotatePrimary(Rotation),
@@ -42,6 +44,10 @@ pub enum Command {
     ExportPreset(String),
     SetAutostart(bool),
     SetAutoRepair(bool),
+    UpdateConfig(Config),
+    ResetConfig,
+    OpenConfigDir,
+    RestartDaemon,
     Quit,
 }
 
@@ -51,10 +57,18 @@ pub enum Event {
     Touches(Vec<TouchDevice>),
     Capabilities(Capabilities),
     Presets(Vec<Preset>),
+    Config(Config),
+    DaemonStatus {
+        running: bool,
+        autostart_backend: String,
+        config_path: String,
+    },
     Log(String),
     Error(String),
     Busy(bool),
-    ConfirmRequest { seconds: u64 },
+    ConfirmRequest {
+        seconds: u64,
+    },
     ConfirmDone,
 }
 
@@ -79,14 +93,21 @@ impl AppService {
 
         let worker_confirm = confirm.clone();
         let watcher_commands = commands.clone();
-        crate::hotkeys::spawn(commands.clone());
 
+        let store = Store::new();
+        let initial_config = store.load_config().unwrap_or_default();
+        let poll_secs = Arc::new(AtomicU64::new(initial_config.poll_interval_secs));
+        let hotkeys_enabled = Arc::new(AtomicBool::new(initial_config.hotkeys_enabled));
+
+        crate::hotkeys::spawn(commands.clone(), hotkeys_enabled.clone());
+
+        let worker_poll_secs = poll_secs.clone();
+        let worker_hotkeys = hotkeys_enabled.clone();
         std::thread::spawn(move || {
             let platform: Arc<dyn Platform> = Arc::from(platform());
 
-            // 拓扑/触控变化 → 让 worker 做一次「必要时」的自动修复。
             let (platform_events_tx, platform_events_rx) = unbounded();
-            watcher::spawn(platform.clone(), platform_events_tx);
+            watcher::spawn(platform.clone(), platform_events_tx, poll_secs);
             std::thread::spawn(move || {
                 while let Ok(event) = platform_events_rx.recv() {
                     if matches!(
@@ -100,19 +121,29 @@ impl AppService {
 
             let mut state = WorkerState {
                 platform,
-                store: Store::new(),
-                config: Config::default(),
+                store,
+                config: initial_config,
                 presets: Vec::new(),
                 desired_touch: Vec::new(),
                 event_tx: event_tx.clone(),
                 confirm: worker_confirm,
+                poll_secs: worker_poll_secs,
+                hotkeys_enabled: worker_hotkeys,
             };
-            state.config = state.store.load_config().unwrap_or_default();
+
+            // 与系统真实开机自启状态对齐，避免设置页显示假状态。
+            let real_autostart = crate::autostart::query_enabled();
+            if state.config.autostart != real_autostart {
+                state.config.autostart = real_autostart;
+                let _ = state.store.save_config(&state.config);
+            }
+
             state.presets = state.store.load_presets().unwrap_or_default();
-            // 登录/启动时恢复上次应用的触控目标,再按配置决定是否重放。
             state.desired_touch = desired_touch_from(&state.config, &state.presets);
+            state.emit_config_and_status();
             state.refresh();
             let _ = state.event_tx.send(Event::Presets(state.presets.clone()));
+            state.maybe_apply_startup_preset();
             state.maybe_auto_repair();
 
             while let Ok(command) = command_rx.recv() {
@@ -154,6 +185,8 @@ struct WorkerState {
     desired_touch: Vec<(TouchDeviceId, DisplayId)>,
     event_tx: Sender<Event>,
     confirm: Arc<Mutex<Option<Sender<ConfirmChoice>>>>,
+    poll_secs: Arc<AtomicU64>,
+    hotkeys_enabled: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone)]
@@ -165,7 +198,11 @@ enum Change {
 impl WorkerState {
     fn handle(&mut self, command: Command) {
         match command {
-            Command::Refresh => self.refresh(),
+            Command::Refresh => {
+                self.emit_config_and_status();
+                self.refresh();
+            }
+            Command::ReloadConfig => self.reload_config(),
             Command::ApplyMode(id, mode) => self.run_confirm(Change::Mode(id, mode)),
             Command::ApplyLayout(positions) => self.run_confirm(Change::Layout(positions)),
             Command::Rotate(id, rotation) => {
@@ -180,7 +217,7 @@ impl WorkerState {
                     {
                         self.run_direct(
                             |platform| platform.set_rotation(&display.id, rotation),
-                            "热键旋转",
+                            "主屏旋转",
                         );
                     } else {
                         self.log("没有可用显示器");
@@ -207,17 +244,184 @@ impl WorkerState {
             Command::SavePreset(name) => self.save_preset(&name),
             Command::ImportPreset(path) => self.import_preset(&path),
             Command::ExportPreset(path) => self.export_preset(&path),
-            Command::SetAutostart(enabled) => self.set_autostart(enabled),
+            Command::SetAutostart(enabled) => {
+                let mut next = self.config.clone();
+                next.autostart = enabled;
+                self.update_config(next);
+            }
             Command::SetAutoRepair(enabled) => {
-                self.config.auto_repair = enabled;
-                if let Err(error) = self.store.save_config(&self.config) {
-                    self.log(&format!("保存设置失败: {error}"));
-                }
+                let mut next = self.config.clone();
+                next.auto_repair = enabled;
+                self.update_config(next);
                 if enabled {
                     self.maybe_repair();
                 }
             }
+            Command::UpdateConfig(next) => self.update_config(next),
+            Command::ResetConfig => self.reset_config(),
+            Command::OpenConfigDir => match crate::platform::open_folder(self.store.config_dir()) {
+                Ok(()) => self.log("已打开配置目录"),
+                Err(error) => self.log(&format!("打开配置目录失败: {error}")),
+            },
+            Command::RestartDaemon => self.restart_daemon(),
             Command::Quit => std::process::exit(0),
+        }
+    }
+
+    fn emit_config_and_status(&self) {
+        let _ = self.event_tx.send(Event::Config(self.config.clone()));
+        let _ = self.event_tx.send(Event::DaemonStatus {
+            running: crate::platform::is_daemon_running(),
+            autostart_backend: crate::autostart::backend_label().to_string(),
+            config_path: self.store.config_path().to_string_lossy().to_string(),
+        });
+    }
+
+    fn reload_config(&mut self) {
+        if let Ok(mut cfg) = self.store.load_config() {
+            cfg.autostart = crate::autostart::query_enabled();
+            self.poll_secs
+                .store(cfg.poll_interval_secs, Ordering::Relaxed);
+            self.hotkeys_enabled
+                .store(cfg.hotkeys_enabled, Ordering::Relaxed);
+            self.config = cfg;
+        }
+        if let Ok(presets) = self.store.load_presets() {
+            self.presets = presets;
+            let _ = self.event_tx.send(Event::Presets(self.presets.clone()));
+        }
+        self.desired_touch = desired_touch_from(&self.config, &self.presets);
+        self.emit_config_and_status();
+        self.refresh();
+    }
+
+    fn update_config(&mut self, next: Config) {
+        let mut next = next.normalized();
+        let autostart_changed = next.autostart != self.config.autostart
+            || (next.autostart && next.start_minimized != self.config.start_minimized);
+
+        if autostart_changed {
+            match crate::autostart::set_enabled(next.autostart, next.start_minimized) {
+                Ok(()) => {
+                    self.log(if next.autostart {
+                        if next.start_minimized {
+                            "已开启开机自启（静默托盘模式）"
+                        } else {
+                            "已开启开机自启（显示主界面）"
+                        }
+                    } else {
+                        "已关闭开机自启"
+                    });
+                }
+                Err(error) => {
+                    self.log(&format!("设置开机自启失败: {error}"));
+                    next.autostart = crate::autostart::query_enabled();
+                }
+            }
+        }
+
+        let tray_changed = next.tray_enabled != self.config.tray_enabled;
+        if tray_changed {
+            #[cfg(target_os = "linux")]
+            {
+                if next.tray_enabled {
+                    self.spawn_linux_daemon();
+                    self.log("已启用系统托盘与后台守护");
+                } else {
+                    crate::platform::notify_daemon_quit();
+                    self.log("已停止后台托盘守护");
+                }
+            }
+        }
+
+        self.poll_secs
+            .store(next.poll_interval_secs, Ordering::Relaxed);
+        self.hotkeys_enabled
+            .store(next.hotkeys_enabled, Ordering::Relaxed);
+        self.config = next;
+
+        if let Err(error) = self.store.save_config(&self.config) {
+            self.log(&format!("保存设置失败: {error}"));
+        } else if !autostart_changed && !tray_changed {
+            self.log("设置已保存");
+        }
+
+        crate::platform::notify_daemon_reload();
+        self.emit_config_and_status();
+    }
+
+    fn reset_config(&mut self) {
+        let defaults = Config {
+            last_preset: self.config.last_preset.clone(),
+            ..Config::default()
+        };
+        if crate::autostart::query_enabled() {
+            let _ = crate::autostart::set_enabled(false, defaults.start_minimized);
+        }
+        self.poll_secs
+            .store(defaults.poll_interval_secs, Ordering::Relaxed);
+        self.hotkeys_enabled
+            .store(defaults.hotkeys_enabled, Ordering::Relaxed);
+        self.config = defaults;
+        if let Err(error) = self.store.save_config(&self.config) {
+            self.log(&format!("重置设置失败: {error}"));
+        } else {
+            self.log("已重置为默认设置");
+        }
+        crate::platform::notify_daemon_reload();
+        self.emit_config_and_status();
+    }
+
+    #[cfg(target_os = "linux")]
+    fn spawn_linux_daemon(&self) {
+        if crate::platform::is_daemon_running() {
+            return;
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe)
+                .arg("--tray")
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+
+    fn restart_daemon(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            crate::platform::notify_daemon_quit();
+            std::thread::sleep(Duration::from_millis(300));
+            if self.config.tray_enabled {
+                self.spawn_linux_daemon();
+                self.log("后台托盘守护已重启");
+            } else {
+                self.log("后台托盘守护已停止");
+            }
+            self.emit_config_and_status();
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            self.refresh();
+            self.log("已刷新后台状态");
+        }
+    }
+
+    fn maybe_apply_startup_preset(&mut self) {
+        let Some(ref target) = self.config.startup_preset else {
+            return;
+        };
+        let resolved_name = if target == STARTUP_PRESET_LAST {
+            self.config.last_preset.clone()
+        } else {
+            Some(target.clone())
+        };
+        let Some(name) = resolved_name else {
+            return;
+        };
+        if let Some(index) = self.presets.iter().position(|p| p.name == name) {
+            self.apply_preset(index);
         }
     }
 
@@ -238,7 +442,6 @@ impl WorkerState {
                 let _ = self.event_tx.send(Event::Touches(touches));
             }
             Err(error) => {
-                // 触控不可用是平台差异,不是致命错误。
                 let _ = self.event_tx.send(Event::Error(error.to_string()));
             }
         }
@@ -287,7 +490,15 @@ impl WorkerState {
             return;
         }
         let _ = self.event_tx.send(Event::Busy(true));
-        match self.apply_with_confirm(change) {
+        let outcome = if self.config.confirm_timeout_secs == 0 {
+            match &change {
+                Change::Mode(id, mode) => self.platform.set_mode(id, mode),
+                Change::Layout(positions) => self.platform.apply_layout(positions),
+            }
+        } else {
+            self.apply_with_confirm(change, self.config.confirm_timeout_secs)
+        };
+        match outcome {
             Ok(()) => self.log("显示设置已应用"),
             Err(error) => self.log(&format!("显示设置失败: {error}")),
         }
@@ -295,10 +506,10 @@ impl WorkerState {
         let _ = self.event_tx.send(Event::Busy(false));
     }
 
-    fn apply_with_confirm(&self, change: Change) -> Result<()> {
+    fn apply_with_confirm(&self, change: Change, seconds: u64) -> Result<()> {
         let (choice_tx, choice_rx) = bounded(1);
         *self.confirm.lock().expect("confirm lock") = Some(choice_tx);
-        let _ = self.event_tx.send(Event::ConfirmRequest { seconds: 15 });
+        let _ = self.event_tx.send(Event::ConfirmRequest { seconds });
 
         let mut plan = DisplayPlan {
             platform: self.platform.as_ref(),
@@ -306,7 +517,7 @@ impl WorkerState {
         };
         let result = execute(&mut plan, || {
             matches!(
-                choice_rx.recv_timeout(Duration::from_secs(15)),
+                choice_rx.recv_timeout(Duration::from_secs(seconds)),
                 Ok(ConfirmChoice::Keep)
             )
         });
@@ -371,7 +582,6 @@ impl WorkerState {
                     .iter()
                     .map(|target| (target.device.clone(), target.display.clone()))
                     .collect();
-                // 记录最近应用的预设,供下次启动/登录重放触控绑定。
                 self.config.last_preset = Some(preset.name.clone());
                 if let Err(error) = self.store.save_config(&self.config) {
                     self.log(&format!("保存设置失败: {error}"));
@@ -456,23 +666,6 @@ impl WorkerState {
         match self.store.export_presets(&self.presets, Path::new(path)) {
             Ok(()) => self.log("预设已导出"),
             Err(error) => self.log(&format!("导出失败: {error}")),
-        }
-    }
-
-    fn set_autostart(&mut self, enabled: bool) {
-        match crate::autostart::set_enabled(enabled) {
-            Ok(()) => {
-                self.config.autostart = enabled;
-                if let Err(error) = self.store.save_config(&self.config) {
-                    self.log(&format!("保存设置失败: {error}"));
-                }
-                self.log(if enabled {
-                    "已开启开机自启"
-                } else {
-                    "已关闭开机自启"
-                });
-            }
-            Err(error) => self.log(&format!("设置开机自启失败: {error}")),
         }
     }
 
@@ -643,13 +836,14 @@ mod tests {
             store: Store::with_dir(std::env::temp_dir().join("display-rig-app-tests")),
             config: Config {
                 auto_repair,
-                autostart: false,
-                last_preset: None,
+                ..Config::default()
             },
             presets: Vec::new(),
             desired_touch: vec![(touch, display)],
             event_tx,
             confirm: Arc::new(Mutex::new(None)),
+            poll_secs: Arc::new(AtomicU64::new(watcher::DEFAULT_POLL_SECS)),
+            hotkeys_enabled: Arc::new(AtomicBool::new(true)),
         };
         (state, event_rx, platform)
     }

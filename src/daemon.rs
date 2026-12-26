@@ -1,7 +1,7 @@
 //! 超轻量后台托盘守护进程（`--tray` / `--daemon`）。
 //!
 //! 完全不初始化 Slint / winit / OpenGL 上下文，将常驻内存压在 20 MB 以内（Linux 实测 ~11 MB）。
-//! 所有日常操作（触控绑定/解绑、每块屏独立旋转/缩放/设主屏、应用预设、修复触控）均可在托盘菜单直接完成，无需打开 GUI。
+//! 所有日常操作（触控绑定/解绑、每块屏独立旋转/缩放/设主屏、应用预设、修复触控、快捷设置）均可在托盘菜单直接完成。
 
 use std::process::{Child, Command as ProcessCommand};
 use std::sync::{Arc, Mutex};
@@ -9,17 +9,19 @@ use std::sync::{Arc, Mutex};
 use crate::app::{AppService, Command, Event};
 use crate::core::model::{Display, TouchDevice};
 use crate::core::preset::Preset;
+use crate::store::Config;
 
 #[derive(Clone, Default)]
 struct SharedDaemonState {
     displays: Arc<Mutex<Vec<Display>>>,
     touches: Arc<Mutex<Vec<TouchDevice>>>,
     presets: Arc<Mutex<Vec<Preset>>>,
+    config: Arc<Mutex<Config>>,
     gui_child: Arc<Mutex<Option<Child>>>,
 }
 
 impl SharedDaemonState {
-    fn open_gui(&self) {
+    fn open_gui(&self, tab: Option<&str>) {
         let mut guard = self.gui_child.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(child) = guard.as_mut() {
             match child.try_wait() {
@@ -30,34 +32,52 @@ impl SharedDaemonState {
             }
         }
         if let Ok(exe) = std::env::current_exe() {
-            if let Ok(child) = ProcessCommand::new(exe).arg("--gui").spawn() {
+            let mut cmd = ProcessCommand::new(exe);
+            cmd.arg("--gui");
+            if let Some(tab) = tab {
+                cmd.arg("--tab").arg(tab);
+            }
+            if let Ok(child) = cmd.spawn() {
                 *guard = Some(child);
             }
+        }
+    }
+
+    fn kill_gui(&self) {
+        let mut guard = self.gui_child.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }
 
 pub fn run() {
     if !crate::platform::try_single_instance() {
-        crate::platform::notify_existing_instance();
+        // 已有守护进程在运行：静默退出，绝不发送 SHOW 避免开机或双启时误弹主界面！
         return;
     }
 
     let service = AppService::spawn();
     let state = SharedDaemonState::default();
 
-    // 监听单实例 IPC：SHOW 拉起按需 GUI，RELOAD 刷新后台配置与预设，QUIT 退出。
+    // 监听单实例 IPC：SHOW / SHOW:<tab> 拉起按需 GUI，RELOAD 重新加载配置，QUIT 退出。
     {
         let state = state.clone();
         let service = service.clone();
         crate::platform::spawn_ipc_listener(move |signal| match signal {
-            "RELOAD" => service.send(Command::Refresh),
+            "RELOAD" => service.send(Command::ReloadConfig),
             "QUIT" => {
+                state.kill_gui();
                 service.send(Command::Quit);
                 crate::platform::cleanup_ipc();
                 std::process::exit(0);
             }
-            _ => state.open_gui(),
+            s if s.starts_with("SHOW:") => {
+                let tab = s.trim_start_matches("SHOW:");
+                state.open_gui(Some(tab));
+            }
+            _ => state.open_gui(None),
         });
     }
 
@@ -100,6 +120,12 @@ fn spawn_event_drain(
                     changed = true;
                 }
             }
+            Event::Config(cfg) => {
+                if let Ok(mut guard) = state.config.lock() {
+                    *guard = cfg;
+                    changed = true;
+                }
+            }
             _ => {}
         }
         if changed {
@@ -113,6 +139,7 @@ fn spawn_event_drain(
 #[cfg(target_os = "linux")]
 fn run_linux_tray(service: AppService, state: SharedDaemonState) {
     use crate::core::model::Rotation;
+    use crate::store::TrayClickAction;
     use ksni::blocking::TrayMethods;
     use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
     use ksni::{MenuItem, ToolTip, Tray};
@@ -140,13 +167,25 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
             let t_count = self.state.touches.lock().map(|v| v.len()).unwrap_or(0);
             ToolTip {
                 title: "Display Rig".to_string(),
-                description: format!("{d_count} 块显示器 · {t_count} 个触控设备（右键直接调节）"),
+                description: format!("{d_count} 块显示器 · {t_count} 个触控设备"),
                 ..Default::default()
             }
         }
 
         fn activate(&mut self, _x: i32, _y: i32) {
-            self.state.open_gui();
+            let action = self
+                .state
+                .config
+                .lock()
+                .map(|c| c.tray_click_action)
+                .unwrap_or_default();
+            match action {
+                TrayClickAction::OpenWindow => self.state.open_gui(None),
+                TrayClickAction::RepairTouch => self.service.send(Command::Repair),
+                TrayClickAction::RotatePrimary => {
+                    self.service.send(Command::RotatePrimary(Rotation::R90));
+                }
+            }
         }
 
         fn menu(&self) -> Vec<MenuItem<Self>> {
@@ -168,10 +207,16 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
                 .lock()
                 .map(|v| v.clone())
                 .unwrap_or_default();
+            let config = self
+                .state
+                .config
+                .lock()
+                .map(|c| c.clone())
+                .unwrap_or_default();
 
             let mut items: Vec<MenuItem<Self>> = Vec::new();
 
-            // 1. 触控绑定（托盘直接选目标屏 / 解绑，无需打开 GUI）
+            // 1. 触控绑定
             if !touches.is_empty() {
                 let mut touch_menus: Vec<MenuItem<Self>> = Vec::new();
                 for device in &touches {
@@ -251,7 +296,7 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
                 );
             }
 
-            // 2. 每块显示器独立控制（旋转 / 一键顺时针 90° / 缩放 / 主屏）
+            // 2. 每块显示器独立控制
             if !displays.is_empty() {
                 let mut disp_menus: Vec<MenuItem<Self>> = Vec::new();
                 for disp in &displays {
@@ -393,6 +438,34 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
             }
 
             items.push(MenuItem::Separator);
+
+            // 4. 快捷开关
+            let next_autostart = !config.autostart;
+            items.push(
+                CheckmarkItem {
+                    label: "开机自启".to_string(),
+                    checked: config.autostart,
+                    activate: Box::new(move |this: &mut Self| {
+                        this.service.send(Command::SetAutostart(next_autostart));
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+            let next_repair = !config.auto_repair;
+            items.push(
+                CheckmarkItem {
+                    label: "触控自动修复".to_string(),
+                    checked: config.auto_repair,
+                    activate: Box::new(move |this: &mut Self| {
+                        this.service.send(Command::SetAutoRepair(next_repair));
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+
+            items.push(MenuItem::Separator);
             items.push(
                 StandardItem {
                     label: "刷新设备状态".to_string(),
@@ -404,7 +477,15 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
             items.push(
                 StandardItem {
                     label: "打开完整界面...".to_string(),
-                    activate: Box::new(|this: &mut Self| this.state.open_gui()),
+                    activate: Box::new(|this: &mut Self| this.state.open_gui(None)),
+                    ..Default::default()
+                }
+                .into(),
+            );
+            items.push(
+                StandardItem {
+                    label: "打开设置...".to_string(),
+                    activate: Box::new(|this: &mut Self| this.state.open_gui(Some("settings"))),
                     ..Default::default()
                 }
                 .into(),
@@ -414,6 +495,7 @@ fn run_linux_tray(service: AppService, state: SharedDaemonState) {
                 StandardItem {
                     label: "退出守护进程".to_string(),
                     activate: Box::new(|this: &mut Self| {
+                        this.state.kill_gui();
                         this.service.send(Command::Quit);
                         crate::platform::cleanup_ipc();
                         std::process::exit(0);

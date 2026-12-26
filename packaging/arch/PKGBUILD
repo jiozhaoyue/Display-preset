@@ -1,6 +1,6 @@
 # Maintainer: jiozhaoyue <jiozhaoyue@users.noreply.github.com>
 pkgname=display-rig
-pkgver=0.3.2
+pkgver=0.3.3
 pkgrel=1
 pkgdesc="Native cross-platform touchscreen-to-display binding, screen rotation & display preset manager"
 arch=('x86_64')

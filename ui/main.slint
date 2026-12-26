@@ -596,8 +596,22 @@ export component MainWindow inherits Window {
     in property <bool> status-error: false;
     in property <string> capabilities-text: "";
     in property <bool> busy: false;
+    in property <string> app-version: "0.3.3";
     in-out property <bool> auto-repair: true;
     in-out property <bool> autostart: false;
+    in-out property <bool> start-minimized: true;
+    in-out property <bool> tray-enabled: true;
+    in-out property <int> close-action: 0;
+    in-out property <int> tray-click-action: 0;
+    in property <[string]> startup-preset-options: ["不自动应用", "上次应用的预设"];
+    in-out property <int> startup-preset-index: 0;
+    in-out property <int> poll-interval-secs: 5;
+    in-out property <int> confirm-timeout-secs: 15;
+    in-out property <bool> layout-snap: true;
+    in-out property <bool> hotkeys-enabled: true;
+    in property <bool> daemon-running: false;
+    in property <string> autostart-backend: "未启用";
+    in property <string> config-path: "";
     in property <bool> auto-repair-supported: false;
     in property <bool> autostart-supported: false;
     in property <bool> hotkeys-supported: false;
@@ -621,7 +635,22 @@ export component MainWindow inherits Window {
     callback import-preset();
     callback export-preset();
     callback set-autostart(bool);
+    callback set-start-minimized(bool);
+    callback set-tray-enabled(bool);
+    callback set-close-action(int);
+    callback set-tray-click-action(int);
+    callback set-startup-preset(int);
     callback set-auto-repair(bool);
+    callback set-poll-interval(int);
+    callback set-confirm-timeout(int);
+    callback set-layout-snap(bool);
+    callback set-hotkeys-enabled(bool);
+    callback repair-touch-now();
+    callback open-config-dir();
+    callback restart-daemon();
+    callback reset-config();
+    callback minimize-to-tray();
+    callback quit-all();
     callback clear-logs();
     callback confirm-keep();
     callback confirm-revert();
@@ -971,76 +1000,446 @@ export component MainWindow inherits Window {
         }
 
         // Tab 3: 设置
-        if root.active-tab == 3 : VerticalLayout {
+        if root.active-tab == 3 : ScrollView {
             vertical-stretch: 1;
-            spacing: 12px;
-            alignment: start;
 
-            Rectangle {
-                border-radius: 10px;
-                background: #161b22;
-                border-width: 1px;
-                border-color: #30363d;
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 12px;
+            VerticalLayout {
+                spacing: 12px;
+                padding-right: 4px;
+                alignment: start;
 
-                    CheckBox {
-                        text: "开机自启（以低内存托盘守护模式 --tray 启动）";
-                        enabled: root.autostart-supported;
-                        checked <=> root.autostart;
-                        toggled => { root.set-autostart(root.autostart); }
-                    }
-                    CheckBox {
-                        text: "触控绑定失效时自动修复";
-                        enabled: root.auto-repair-supported;
-                        checked <=> root.auto-repair;
-                        toggled => { root.set-auto-repair(root.auto-repair); }
+                // Card 1: 启动与后台常驻
+                Rectangle {
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "启动与后台常驻";
+                                color: #f0f6fc;
+                                font-size: 14px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Rectangle {
+                                height: 22px;
+                                border-radius: 5px;
+                                background: root.autostart ? #14532d : #21262d;
+                                border-width: 1px;
+                                border-color: root.autostart ? #22c55e66 : #30363d;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    Text {
+                                        text: root.autostart-backend;
+                                        color: root.autostart ? #86efac : #8b949e;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        CheckBox {
+                            text: "开机自启";
+                            enabled: root.autostart-supported;
+                            checked <=> root.autostart;
+                            toggled => { root.set-autostart(root.autostart); }
+                        }
+
+                        CheckBox {
+                            text: "开机静默启动到系统托盘，不弹出主界面";
+                            enabled: root.autostart-supported;
+                            checked <=> root.start-minimized;
+                            toggled => { root.set-start-minimized(root.start-minimized); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "启动时自动应用预设";
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                width: 140px;
+                                vertical-alignment: center;
+                            }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.startup-preset-options;
+                                current-index <=> root.startup-preset-index;
+                                selected(_) => { root.set-startup-preset(root.startup-preset-index); }
+                            }
+                        }
                     }
                 }
-            }
 
-            Rectangle {
-                border-radius: 10px;
-                background: #161b22;
-                border-width: 1px;
-                border-color: #30363d;
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
-                    Text {
-                        text: "当前后端能力矩阵";
-                        color: #f0f6fc;
-                        font-size: 13px;
-                        font-weight: 600;
+                // Card 2: 托盘与窗口行为
+                Rectangle {
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "托盘与窗口行为";
+                                color: #f0f6fc;
+                                font-size: 14px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Rectangle {
+                                height: 22px;
+                                border-radius: 5px;
+                                background: root.daemon-running ? #14532d : #21262d;
+                                border-width: 1px;
+                                border-color: root.daemon-running ? #22c55e66 : #30363d;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    Text {
+                                        text: root.daemon-running ? "后台守护运行中" : "后台守护未运行";
+                                        color: root.daemon-running ? #86efac : #8b949e;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+
+                        CheckBox {
+                            text: "启用系统托盘图标与常驻后台守护";
+                            checked <=> root.tray-enabled;
+                            toggled => { root.set-tray-enabled(root.tray-enabled); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "点击关闭按钮时";
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                width: 140px;
+                                vertical-alignment: center;
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "最小化到托盘";
+                                active: root.close-action == 0;
+                                clicked => {
+                                    root.close-action = 0;
+                                    root.set-close-action(0);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "完全退出程序";
+                                active: root.close-action == 1;
+                                clicked => {
+                                    root.close-action = 1;
+                                    root.set-close-action(1);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "托盘图标左键单击";
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                width: 140px;
+                                vertical-alignment: center;
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "打开主界面";
+                                active: root.tray-click-action == 0;
+                                clicked => {
+                                    root.tray-click-action = 0;
+                                    root.set-tray-click-action(0);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "修复触控绑定";
+                                active: root.tray-click-action == 1;
+                                clicked => {
+                                    root.tray-click-action = 1;
+                                    root.set-tray-click-action(1);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "主屏旋转 90°";
+                                active: root.tray-click-action == 2;
+                                clicked => {
+                                    root.tray-click-action = 2;
+                                    root.set-tray-click-action(2);
+                                }
+                            }
+                        }
                     }
-                    Text {
-                        text: root.capabilities-text;
-                        color: #8b949e;
-                        font-size: 12px;
-                        wrap: word-wrap;
+                }
+
+                // Card 3: 自动化与安全防护
+                Rectangle {
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 12px;
+
+                        Text {
+                            text: "自动化与安全防护";
+                            color: #f0f6fc;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+
+                        CheckBox {
+                            text: "触控绑定失效或热插拔后自动修复";
+                            enabled: root.auto-repair-supported;
+                            checked <=> root.auto-repair;
+                            toggled => { root.set-auto-repair(root.auto-repair); }
+                        }
+
+                        CheckBox {
+                            text: "屏幕布局拖拽时自动边缘磁吸对齐";
+                            checked <=> root.layout-snap;
+                            toggled => { root.set-layout-snap(root.layout-snap); }
+                        }
+
+                        if root.hotkeys-supported : CheckBox {
+                            text: "启用全局快捷键（Ctrl+Alt+R / ← / → / 1 / 2 / F）";
+                            checked <=> root.hotkeys-enabled;
+                            toggled => { root.set-hotkeys-enabled(root.hotkeys-enabled); }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "热插拔轮询间隔";
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                width: 140px;
+                                vertical-alignment: center;
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "2 秒";
+                                active: root.poll-interval-secs == 2;
+                                clicked => {
+                                    root.poll-interval-secs = 2;
+                                    root.set-poll-interval(2);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "5 秒";
+                                active: root.poll-interval-secs == 5;
+                                clicked => {
+                                    root.poll-interval-secs = 5;
+                                    root.set-poll-interval(5);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "10 秒";
+                                active: root.poll-interval-secs == 10;
+                                clicked => {
+                                    root.poll-interval-secs = 10;
+                                    root.set-poll-interval(10);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "30 秒";
+                                active: root.poll-interval-secs == 30;
+                                clicked => {
+                                    root.poll-interval-secs = 30;
+                                    root.set-poll-interval(30);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: "显示变更确认倒计时";
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                width: 140px;
+                                vertical-alignment: center;
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "直接应用";
+                                active: root.confirm-timeout-secs == 0;
+                                clicked => {
+                                    root.confirm-timeout-secs = 0;
+                                    root.set-confirm-timeout(0);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "5 秒";
+                                active: root.confirm-timeout-secs == 5;
+                                clicked => {
+                                    root.confirm-timeout-secs = 5;
+                                    root.set-confirm-timeout(5);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "10 秒";
+                                active: root.confirm-timeout-secs == 10;
+                                clicked => {
+                                    root.confirm-timeout-secs = 10;
+                                    root.set-confirm-timeout(10);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "15 秒";
+                                active: root.confirm-timeout-secs == 15;
+                                clicked => {
+                                    root.confirm-timeout-secs = 15;
+                                    root.set-confirm-timeout(15);
+                                }
+                            }
+                            DarkButton {
+                                horizontal-stretch: 1;
+                                label: "30 秒";
+                                active: root.confirm-timeout-secs == 30;
+                                clicked => {
+                                    root.confirm-timeout-secs = 30;
+                                    root.set-confirm-timeout(30);
+                                }
+                            }
+                        }
                     }
-                    if root.hotkeys-supported : Text {
-                        text: "全局热键：Ctrl+Alt+R 旋转主屏 90° · Ctrl+Alt+←/→ 旋转 · Ctrl+Alt+1/2 应用预设 · Ctrl+Alt+F 修复";
+                }
+
+                // Card 4: 配置管理与系统信息
+                Rectangle {
+                    border-radius: 10px;
+                    background: #161b22;
+                    border-width: 1px;
+                    border-color: #30363d;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+
+                        Text {
+                            text: "配置管理与系统信息";
+                            color: #f0f6fc;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: "配置文件";
+                                color: #8b949e;
+                                font-size: 12px;
+                                width: 64px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.config-path;
+                                color: #c9d1d9;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            DarkButton {
+                                label: "打开配置目录";
+                                clicked => { root.open-config-dir(); }
+                            }
+                            DarkButton {
+                                label: "立即修复触控";
+                                enabled: root.auto-repair-supported;
+                                clicked => { root.repair-touch-now(); }
+                            }
+                            DarkButton {
+                                label: "重启后台守护";
+                                clicked => { root.restart-daemon(); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            DarkButton {
+                                label: "重置默认设置";
+                                danger: true;
+                                clicked => { root.reset-config(); }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 1px;
+                            background: #21262d;
+                        }
+
+                        Text {
+                            text: "后端能力矩阵";
+                            color: #c9d1d9;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: root.capabilities-text;
+                            color: #8b949e;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                // Bottom action bar
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Display Rig v" + root.app-version;
                         color: #6e7681;
                         font-size: 11px;
-                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
                     }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: "Display Rig · Slint 1.18";
-                    color: #6e7681;
-                    font-size: 11px;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-                DarkButton {
-                    label: "关闭窗口";
-                    clicked => { root.quit(); }
+                    DarkButton {
+                        label: "收起至托盘";
+                        accent: true;
+                        clicked => { root.minimize-to-tray(); }
+                    }
+                    DarkButton {
+                        label: "完全退出";
+                        danger: true;
+                        clicked => { root.quit-all(); }
+                    }
                 }
             }
         }

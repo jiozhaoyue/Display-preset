@@ -1,7 +1,12 @@
 //! 全局热键。
 //!
-//! Windows:独立线程 + `RegisterHotKey` + 消息循环。
-//! Linux/macOS:暂未实现(X11 `XGrabKey` / Wayland GlobalShortcuts portal 需要额外接线)。
+//! Windows: 独立线程 + `RegisterHotKey` + 消息循环，受 `enabled` 原子开关实时门控。
+//! Linux/macOS: 暂未实现。
+
+use std::sync::atomic::AtomicBool;
+#[cfg(target_os = "windows")]
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use crossbeam_channel::Sender;
 
@@ -10,7 +15,7 @@ use crate::app::Command;
 use crate::core::model::Rotation;
 
 #[cfg(target_os = "windows")]
-pub fn spawn(commands: Sender<Command>) {
+pub fn spawn(commands: Sender<Command>, enabled: Arc<AtomicBool>) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey, MOD_ALT, MOD_CONTROL};
     use windows::Win32::UI::WindowsAndMessaging::{GetMessageW, MSG, WM_HOTKEY};
 
@@ -40,7 +45,7 @@ pub fn spawn(commands: Sender<Command>) {
 
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
-            if message.message != WM_HOTKEY {
+            if message.message != WM_HOTKEY || !enabled.load(Ordering::Relaxed) {
                 continue;
             }
             let command = match message.wParam.0 as i32 {
@@ -60,4 +65,4 @@ pub fn spawn(commands: Sender<Command>) {
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn spawn(_commands: Sender<Command>) {}
+pub fn spawn(_commands: Sender<Command>, _enabled: Arc<AtomicBool>) {}

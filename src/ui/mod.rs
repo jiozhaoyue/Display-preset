@@ -10,6 +10,7 @@ use crate::app::{AppService, Command, ConfirmChoice, Event};
 use crate::core::capability::{Access, Capabilities};
 use crate::core::model::{Display, Mode, Rotation, TouchDevice};
 use crate::core::preset::Preset;
+use crate::store::{CloseAction, Config, TrayClickAction, STARTUP_PRESET_LAST};
 
 slint::include_modules!();
 
@@ -25,6 +26,7 @@ pub struct UiState {
     pub touches: Vec<TouchDevice>,
     pub capabilities: Capabilities,
     pub presets: Vec<Preset>,
+    pub config: Config,
     pub logs: Vec<LogEntry>,
     pub selected_display: i32,
     pub staged_positions: Vec<(i32, i32)>,
@@ -38,6 +40,7 @@ impl Default for UiState {
             touches: Vec::new(),
             capabilities: Capabilities::unsupported(),
             presets: Vec::new(),
+            config: Config::default(),
             logs: Vec::new(),
             selected_display: 0,
             staged_positions: Vec::new(),
@@ -51,7 +54,9 @@ pub fn new_state() -> Rc<RefCell<UiState>> {
 }
 
 pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
-    MainWindow::new()
+    let window = MainWindow::new()?;
+    window.set_app_version(env!("CARGO_PKG_VERSION").into());
+    Ok(window)
 }
 
 pub fn create_tray() -> Result<Tray, slint::PlatformError> {
@@ -63,7 +68,6 @@ fn current_time_label() -> String {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    // Use local offset from TZ or UTC+8 fallback? Reading /etc/localtime is heavy; use UTC+0/simple HH:MM:SS.
     let offset_secs: u64 = 8 * 3600;
     let day_secs = (secs + offset_secs) % 86_400;
     let h = day_secs / 3600;
@@ -309,6 +313,41 @@ fn rebuild_presets(window: &MainWindow, state: &UiState) {
         &state.presets,
     ))));
     window.set_preset_count(state.presets.len() as i32);
+    rebuild_startup_preset_options(window, state);
+}
+
+fn rebuild_startup_preset_options(window: &MainWindow, state: &UiState) {
+    let mut options: Vec<SharedString> = vec!["不自动应用".into(), "上次应用的预设".into()];
+    for preset in &state.presets {
+        options.push(preset.name.clone().into());
+    }
+    let selected = match state.config.startup_preset.as_deref() {
+        None => 0,
+        Some(STARTUP_PRESET_LAST) => 1,
+        Some(name) => state
+            .presets
+            .iter()
+            .position(|p| p.name == name)
+            .map(|i| (i + 2) as i32)
+            .unwrap_or(0),
+    };
+    window.set_startup_preset_options(ModelRc::new(VecModel::from(options)));
+    window.set_startup_preset_index(selected);
+}
+
+fn apply_config_to_window(window: &MainWindow, state: &UiState) {
+    let cfg = &state.config;
+    window.set_autostart(cfg.autostart);
+    window.set_start_minimized(cfg.start_minimized);
+    window.set_tray_enabled(cfg.tray_enabled);
+    window.set_close_action(cfg.close_action.as_index());
+    window.set_tray_click_action(cfg.tray_click_action.as_index());
+    window.set_auto_repair(cfg.auto_repair);
+    window.set_poll_interval_secs(cfg.poll_interval_secs as i32);
+    window.set_confirm_timeout_secs(cfg.confirm_timeout_secs as i32);
+    window.set_layout_snap(cfg.layout_snap);
+    window.set_hotkeys_enabled(cfg.hotkeys_enabled);
+    rebuild_startup_preset_options(window, state);
 }
 
 fn rebuild_logs(window: &MainWindow, state: &UiState) {
@@ -361,7 +400,7 @@ fn capabilities_text(capabilities: &Capabilities) -> String {
         access_label(capabilities.autostart),
     );
     for note in &capabilities.notes {
-        text.push('\n');
+        text.push(char::from(10));
         text.push_str(note);
     }
     text
@@ -407,6 +446,20 @@ pub fn apply_event(window: &MainWindow, state: &Rc<RefCell<UiState>>, event: Eve
             state.borrow_mut().presets = presets;
             let s = state.borrow();
             rebuild_presets(window, &s);
+        }
+        Event::Config(config) => {
+            state.borrow_mut().config = config;
+            let s = state.borrow();
+            apply_config_to_window(window, &s);
+        }
+        Event::DaemonStatus {
+            running,
+            autostart_backend,
+            config_path,
+        } => {
+            window.set_daemon_running(running);
+            window.set_autostart_backend(autostart_backend.into());
+            window.set_config_path(config_path.into());
         }
         Event::Log(line) => {
             let mut s = state.borrow_mut();
@@ -459,7 +512,6 @@ fn snap_position(
             .unwrap_or((other.geometry.x, other.geometry.y));
         let (ow, oh) = logical_size(other);
 
-        // X 方向吸附候选：左对左、右对右、左贴右、右贴左
         for cand_x in [ox, ox + ow - tw, ox + ow, ox - tw] {
             let d = (raw_x - cand_x).abs();
             if d < best_dx {
@@ -467,7 +519,6 @@ fn snap_position(
                 best_x = cand_x;
             }
         }
-        // Y 方向吸附候选：顶对顶、底对底、顶贴底、底贴顶
         for cand_y in [oy, oy + oh - th, oy + oh, oy - th] {
             let d = (raw_y - cand_y).abs();
             if d < best_dy {
@@ -478,6 +529,19 @@ fn snap_position(
     }
 
     (best_x, best_y)
+}
+
+fn dispatch_config_update(
+    state: &Rc<RefCell<UiState>>,
+    service: &AppService,
+    mutate: impl FnOnce(&mut Config),
+) {
+    let next = {
+        let mut s = state.borrow_mut();
+        mutate(&mut s.config);
+        s.config.clone()
+    };
+    service.send(Command::UpdateConfig(next));
 }
 
 pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefCell<UiState>>) {
@@ -576,7 +640,6 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
         });
     }
 
-    // 拖动结束仅暂存预览位置并执行磁吸对齐，不直接弹出 15s 确认弹窗。
     {
         let state = state.clone();
         let weak = window.as_weak();
@@ -593,10 +656,13 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
                     .map(|d| (d.geometry.x, d.geometry.y))
                     .collect();
             }
-            let (sx, sy) = snap_position(idx, x, y, &s.displays, &s.staged_positions);
+            let (sx, sy) = if s.config.layout_snap {
+                snap_position(idx, x, y, &s.displays, &s.staged_positions)
+            } else {
+                (x, y)
+            };
             s.staged_positions[idx] = (sx, sy);
 
-            // 归一化原点到非负 (min_x=0, min_y=0)
             let min_x = s.staged_positions.iter().map(|p| p.0).min().unwrap_or(0);
             let min_y = s.staged_positions.iter().map(|p| p.1).min().unwrap_or(0);
             for pos in &mut s.staged_positions {
@@ -730,15 +796,168 @@ pub fn wire_callbacks(window: &MainWindow, service: &AppService, state: &Rc<RefC
         });
     }
 
+    // ---------- Settings callbacks ----------
+
     {
         let service = service.clone();
-        window.on_set_autostart(move |enabled| service.send(Command::SetAutostart(enabled)));
+        let state = state.clone();
+        window.on_set_autostart(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.autostart = enabled);
+        });
     }
 
     {
         let service = service.clone();
-        window.on_set_auto_repair(move |enabled| service.send(Command::SetAutoRepair(enabled)));
+        let state = state.clone();
+        window.on_set_start_minimized(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.start_minimized = enabled);
+        });
     }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_tray_enabled(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.tray_enabled = enabled);
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_close_action(move |index| {
+            dispatch_config_update(&state, &service, |c| {
+                c.close_action = CloseAction::from_index(index);
+            });
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_tray_click_action(move |index| {
+            dispatch_config_update(&state, &service, |c| {
+                c.tray_click_action = TrayClickAction::from_index(index);
+            });
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_startup_preset(move |index| {
+            let selected = {
+                let s = state.borrow();
+                match index {
+                    0 => None,
+                    1 => Some(STARTUP_PRESET_LAST.to_string()),
+                    i if i >= 2 => s.presets.get((i - 2) as usize).map(|p| p.name.clone()),
+                    _ => None,
+                }
+            };
+            dispatch_config_update(&state, &service, |c| c.startup_preset = selected);
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_auto_repair(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.auto_repair = enabled);
+            if enabled {
+                service.send(Command::Repair);
+            }
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_poll_interval(move |secs| {
+            let secs = (secs as u64).clamp(2, 60);
+            dispatch_config_update(&state, &service, |c| c.poll_interval_secs = secs);
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_confirm_timeout(move |secs| {
+            let secs = (secs as u64).min(60);
+            dispatch_config_update(&state, &service, |c| c.confirm_timeout_secs = secs);
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_layout_snap(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.layout_snap = enabled);
+        });
+    }
+
+    {
+        let service = service.clone();
+        let state = state.clone();
+        window.on_set_hotkeys_enabled(move |enabled| {
+            dispatch_config_update(&state, &service, |c| c.hotkeys_enabled = enabled);
+        });
+    }
+
+    {
+        let service = service.clone();
+        window.on_repair_touch_now(move || service.send(Command::Repair));
+    }
+
+    {
+        let service = service.clone();
+        window.on_open_config_dir(move || service.send(Command::OpenConfigDir));
+    }
+
+    {
+        let service = service.clone();
+        window.on_restart_daemon(move || service.send(Command::RestartDaemon));
+    }
+
+    {
+        let service = service.clone();
+        window.on_reset_config(move || service.send(Command::ResetConfig));
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_minimize_to_tray(move || {
+            #[cfg(target_os = "linux")]
+            {
+                if !crate::platform::is_daemon_running() {
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = std::process::Command::new(exe)
+                            .arg("--tray")
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn();
+                    }
+                }
+                crate::platform::notify_daemon_reload();
+                if let Some(w) = weak.upgrade() {
+                    let _ = w.hide();
+                }
+                let _ = slint::quit_event_loop();
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                if let Some(w) = weak.upgrade() {
+                    let _ = w.hide();
+                }
+            }
+        });
+    }
+
+    window.on_quit_all(|| {
+        crate::platform::notify_daemon_quit();
+        std::process::exit(0);
+    });
 
     {
         let state = state.clone();

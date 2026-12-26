@@ -62,6 +62,32 @@ pub fn notify_daemon_reload() {
 #[cfg(not(target_os = "linux"))]
 pub fn notify_daemon_reload() {}
 
+/// 通知后台守护进程退出。
+#[cfg(target_os = "linux")]
+pub fn notify_daemon_quit() {
+    let _ = linux::ipc::send_signal("QUIT");
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn notify_daemon_quit() {}
+
+/// 在系统文件管理器中打开指定目录。
+pub fn open_folder(path: &std::path::Path) -> std::result::Result<(), String> {
+    let _ = std::fs::create_dir_all(path);
+    #[cfg(target_os = "linux")]
+    let status = Command::new("xdg-open").arg(path).spawn();
+    #[cfg(target_os = "windows")]
+    let status = Command::new("explorer").arg(path).spawn();
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(path).spawn();
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    let status: std::io::Result<std::process::Child> = Err(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "unsupported platform",
+    ));
+    status.map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// 检查后台守护进程是否已在运行。
 #[cfg(target_os = "linux")]
 pub fn is_daemon_running() -> bool {

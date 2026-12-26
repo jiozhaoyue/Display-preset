@@ -5,7 +5,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-VER="${1:-${APP_VERSION:-0.3.2}}"
+VER="${1:-${APP_VERSION:-0.3.3}}"
 NAME="DisplayRig-v${VER}-linux-x86_64"
 
 if [[ ! -f target/release/display-rig ]]; then

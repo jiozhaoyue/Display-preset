@@ -1,9 +1,9 @@
 //! 显示拓扑与触控设备轮询监视。
 //!
-//! 轮询而非事件监听:各平台后端在 M3–M6 才落地,统一的 `Platform` 接口只能读;
-//! 2 秒间隔对热插拔场景足够,且不会阻塞 UI 线程(独立线程)。
+//! 轮询间隔由 `Arc<AtomicU64>` 动态驱动，用户在设置页调整后无需重启即生效。
 
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -13,8 +13,8 @@ use crossbeam_channel::Sender;
 use crate::core::model::{Display, TouchDevice};
 use crate::platform::{Platform, PlatformEvent};
 
-/// 轮询间隔。拓扑变化不是实时性要求极高的场景,2 秒足以覆盖热插拔。
-pub const POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// 默认轮询间隔（秒）。
+pub const DEFAULT_POLL_SECS: u64 = 5;
 
 /// 显示部分签名:连接名、启用状态、主屏标志、旋转角度、缩放、几何位置、当前模式。
 fn display_signature(displays: &[Display]) -> String {
@@ -69,16 +69,25 @@ pub fn signature(displays: &[Display], touch: &[TouchDevice]) -> String {
     )
 }
 
-/// 启动轮询线程:每 [`POLL_INTERVAL`] 读取一次平台状态,变化时发送事件。
-///
-/// 读取失败只告警并跳过本轮(下一轮重试);接收端全部断开时线程退出。
-pub fn spawn(platform: Arc<dyn Platform>, tx: Sender<PlatformEvent>) -> JoinHandle<()> {
+/// 启动轮询线程: 按 `poll_secs` 读取一次平台状态,变化时发送事件。
+pub fn spawn(
+    platform: Arc<dyn Platform>,
+    tx: Sender<PlatformEvent>,
+    poll_secs: Arc<AtomicU64>,
+) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let mut last_displays: Option<String> = None;
         let mut last_touch: Option<String> = None;
 
         loop {
-            std::thread::sleep(POLL_INTERVAL);
+            let secs = poll_secs.load(Ordering::Relaxed).clamp(2, 60);
+            for _ in 0..secs {
+                std::thread::sleep(Duration::from_secs(1));
+                let updated = poll_secs.load(Ordering::Relaxed).clamp(2, 60);
+                if updated < secs {
+                    break;
+                }
+            }
 
             let displays = match platform.list_displays() {
                 Ok(displays) => displays,
